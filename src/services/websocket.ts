@@ -4,6 +4,7 @@ import { store } from '../store/store';
 import { setAccessToken } from '../store/slices/authSlice';
 import { authService } from './authService';
 import { getWebSocketUrl } from '../utils/wsUrl';
+import { getFreshAccessToken } from "../utils/freshAccessToken";
 
 export interface ChatMessagePayload {
   messageId?: string;
@@ -23,6 +24,11 @@ export interface UserPresencePayload {
   online: boolean;
   lastActiveAt?: string | null;
 }
+export interface ChatTypingPayload {
+  userId: string;
+  typing: boolean;
+}
+
 export interface ChatReceiptPayload { type: 'DELIVERED' | 'SEEN'; userId: string; messageId: string; }
 
 class WebSocketService {
@@ -31,6 +37,7 @@ class WebSocketService {
   private subscriptions: Map<string, StompSubscription> = new Map();
   private messageCallbacks: Map<string, Set<(msg: ChatMessagePayload) => void>> = new Map();
   private receiptCallbacks: Map<string, Set<(receipt: ChatReceiptPayload) => void>> = new Map();
+  private typingCallbacks: Map<string, Set<(typing: ChatTypingPayload) => void>> = new Map();
   private presenceCallbacks: Set<(presence: UserPresencePayload) => void> = new Set();
   private connectionPromise: Promise<boolean> | null = null;
 
@@ -68,10 +75,11 @@ class WebSocketService {
 
       this.client = new Client({
         webSocketFactory: () => new SockJS(wsUrl),
-        beforeConnect: () => {
-          const freshToken = store.getState().auth.accessToken;
-          if (freshToken && this.client) {
-            this.client.connectHeaders = {
+        // Token còn hạn cho mỗi lần (nối lại): store chỉ được làm mới khi có request HTTP gặp 401
+        beforeConnect: async (client) => {
+          const freshToken = await getFreshAccessToken();
+          if (freshToken) {
+            client.connectHeaders = {
               Authorization: `Bearer ${freshToken}`,
               access_token: freshToken,
             };
@@ -185,6 +193,39 @@ class WebSocketService {
     };
   }
 
+  private subscribeTypingTopic(conversationId: string) {
+    if (!this.client) return;
+    const key = `typing:${conversationId}`;
+    this.subscriptions.set(key, this.client.subscribe(`/topic/conversations/${conversationId}/typing`, (frame: IMessage) => {
+      try { this.typingCallbacks.get(conversationId)?.forEach((cb) => cb(JSON.parse(frame.body))); } catch {}
+    }));
+  }
+
+  /** Nhận chỉ báo "đang nhập" của các thành viên khác trong cuộc trò chuyện. */
+  public async subscribeToTyping(conversationId: string, callback: (typing: ChatTypingPayload) => void): Promise<() => void> {
+    if (!this.typingCallbacks.has(conversationId)) this.typingCallbacks.set(conversationId, new Set());
+    this.typingCallbacks.get(conversationId)!.add(callback);
+    await this.connect();
+    const key = `typing:${conversationId}`;
+    if (!this.subscriptions.has(key) && this.client?.connected) this.subscribeTypingTopic(conversationId);
+    return () => {
+      const callbacks = this.typingCallbacks.get(conversationId);
+      callbacks?.delete(callback);
+      if (callbacks?.size === 0) { this.typingCallbacks.delete(conversationId); this.subscriptions.get(key)?.unsubscribe(); this.subscriptions.delete(key); }
+    };
+  }
+
+  /** Báo cho người kia biết mình đang nhập (typing=true) hoặc đã dừng (typing=false). Bỏ qua nếu kênh chưa sẵn sàng. */
+  public sendTyping(conversationId: string, typing: boolean): boolean {
+    if (!this.isConnected() || !this.client) return false;
+    try {
+      this.client.publish({ destination: `/app/chat.typing/${conversationId}`, body: JSON.stringify({ typing }) });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   private createSubscription(conversationId: string, topic: string) {
     if (!this.client || !this.client.connected) return;
 
@@ -214,6 +255,9 @@ class WebSocketService {
     for (const [conversationId] of this.messageCallbacks.entries()) {
       const topic = `/topic/conversations/${conversationId}`;
       this.createSubscription(conversationId, topic);
+    }
+    for (const [conversationId] of this.typingCallbacks.entries()) {
+      this.subscribeTypingTopic(conversationId);
     }
     for (const [conversationId] of this.receiptCallbacks.entries()) {
       const key = `receipt:${conversationId}`;
@@ -281,6 +325,7 @@ class WebSocketService {
       this.subscriptions.clear();
       this.messageCallbacks.clear();
       this.receiptCallbacks.clear();
+      this.typingCallbacks.clear();
       this.client.deactivate();
       this.client = null;
       this.connected = false;

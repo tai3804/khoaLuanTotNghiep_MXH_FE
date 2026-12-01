@@ -2,9 +2,7 @@ import { Client, StompSubscription } from '@stomp/stompjs';
 import SockJS from 'sockjs-client';
 import { store } from '../store/store';
 import { getWebSocketUrl } from '../utils/wsUrl';
-import { setAccessToken } from '../store/slices/authSlice';
-import { api } from './axiosClient';
-import { authService } from './authService';
+import { getFreshAccessToken } from '../utils/freshAccessToken';
 
 export interface LiveWebRtcSignal {
   callSessionId?: string;
@@ -29,34 +27,35 @@ export interface LiveWebRtcSignal {
   payload?: any;
 }
 
+/** Sự kiện bình luận của bài viết do máy chủ phát (Redis -> call-service). Chỉ có mã định danh và số đếm, nội dung tải lại qua REST. */
+export interface PostRealtimeEvent {
+  event: "COMMENT_CREATED" | "COMMENT_DELETED" | "REACTION_CHANGED";
+  postId: string;
+  commentId?: string;
+  parentCommentId?: string | null;
+  authorId?: string;
+  commentCount?: number;
+  likesCount?: number;
+}
+
+/** Bài vừa xuất bản (mọi đường: đăng thẳng, media xử lý xong, hẹn giờ, nhóm duyệt). Chỉ mã định danh; nội dung tải qua REST. */
+export interface FeedRealtimeEvent {
+  event: "POST_PUBLISHED";
+  postId: string;
+  authorId?: string;
+  privacy?: string | null;
+  groupId?: string | null;
+}
+
 type LiveSignalCallback = (signal: LiveWebRtcSignal) => void;
+type FeedEventCallback = (event: FeedRealtimeEvent) => void;
+type PostEventCallback = (event: PostRealtimeEvent) => void;
 
-/** Token còn hạn ít nhất `marginMs` không (đọc exp trong JWT). */
-const tokenStillValid = (token: string | null | undefined, marginMs = 3000): boolean => {
-  if (!token) return false;
-  try {
-    const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
-    return !payload.exp || payload.exp * 1000 - Date.now() > marginMs;
-  } catch {
-    return true;
-  }
-};
-
-/** Lấy token còn hạn để mở kết nối; hết hạn thì làm mới qua cookie phiên. */
-const ensureFreshToken = async (): Promise<string | null> => {
-  const current = store.getState().auth.accessToken;
-  if (tokenStillValid(current)) return current;
-  try {
-    const refreshed = await authService.refreshToken();
-    if (refreshed) {
-      store.dispatch(setAccessToken(refreshed));
-      return refreshed;
-    }
-  } catch {
-    // để lần kết nối lại sau thử tiếp
-  }
-  return null;
-};
+interface PostTopicEntry {
+  refs: number;
+  callbacks: Set<PostEventCallback>;
+  sub?: StompSubscription;
+}
 
 class LiveStreamWebSocketService {
   private client: Client | null = null;
@@ -65,6 +64,9 @@ class LiveStreamWebSocketService {
   private roomSubscriptions: Map<string, StompSubscription> = new Map();
   private signalCallbacks: Map<string, Set<LiveSignalCallback>> = new Map();
   private subscribedRooms: Set<string> = new Set();
+  // Số bên đang dùng chung mỗi phòng (trang/thẻ live, ngữ cảnh chủ phòng, WebRTC chủ phòng, WebRTC người xem).
+  // Đăng ký STOMP của phòng chỉ được gỡ khi bên cuối cùng rời đi.
+  private roomRefs: Map<string, number> = new Map();
   private hasConnectedBefore = false;
   private boundToken: string | null = null;
 
@@ -78,6 +80,11 @@ class LiveStreamWebSocketService {
       }
     });
   }
+  // Sự kiện bình luận theo bài viết (/topic/posts/{id}); cũng đếm số bên dùng chung như phòng live
+  private postTopics: Map<string, PostTopicEntry> = new Map();
+  // Sự kiện bài mới toàn hệ thống (/topic/feed) cho banner "Có bài viết mới" ở bảng tin
+  private feedCallbacks: Set<FeedEventCallback> = new Set();
+  private feedSub?: StompSubscription;
 
   /** Các phòng live đang được theo dõi (chủ phòng hoặc người xem). */
   public getSubscribedRooms(): string[] {
@@ -122,7 +129,7 @@ class LiveStreamWebSocketService {
     // tới hai lần (cả tín hiệu WebRTC), nên chỉ chờ client đó nối xong rồi cho bên gọi (gửi tín hiệu, đăng ký phòng) chạy tiếp.
     if (this.client?.active) return this.waitUntilConnected(10000);
 
-    const token = await ensureFreshToken();
+    const token = await getFreshAccessToken();
     if (!token) return false;
     if (this.isConnected()) return true;
     if (this.connectionPromise) return this.connectionPromise;
@@ -132,11 +139,16 @@ class LiveStreamWebSocketService {
 
       const client: Client = new Client({
         webSocketFactory: () => new SockJS(wsUrl),
-        // Mỗi lần (tự) kết nối lại đều dùng token mới nhất, không dùng lại token lúc tạo client
+        // Mỗi lần (tự) nối lại đều lấy token còn hạn: nếu giữ nguyên token lúc tạo client thì sau khi nó hết hạn, mọi lần
+        // tự nối lại đều bị từ chối ("invalid or expired token") và kênh live chết hẳn cho tới khi tải lại trang.
         beforeConnect: async () => {
-          const fresh = (await ensureFreshToken()) || token;
+          const fresh = (await getFreshAccessToken()) || token;
           client.connectHeaders = { Authorization: `Bearer ${fresh}`, access_token: fresh };
           this.boundToken = fresh;
+        },
+        connectHeaders: {
+          Authorization: `Bearer ${token}`,
+          access_token: token,
         },
         reconnectDelay: 4000,
         heartbeatIncoming: 10000,
@@ -156,11 +168,22 @@ class LiveStreamWebSocketService {
           this.subscribedRooms.forEach((pId) => {
             this.setupStompSubscription(pId);
           });
+          this.postTopics.forEach((entry, pId) => {
+            entry.sub = undefined;
+            this.ensurePostSubscription(pId);
+          });
+          this.feedSub = undefined;
+          if (this.feedCallbacks.size > 0) this.ensureFeedSubscription();
 
           // Những gì phát trong lúc rớt không được gửi lại: báo để nơi dùng nạp bù từ REST
           if (isReconnect && this.subscribedRooms.size > 0) {
             window.dispatchEvent(
               new CustomEvent('kltn_live_ws_reconnected', { detail: { rooms: Array.from(this.subscribedRooms) } })
+            );
+          }
+          if (isReconnect && this.postTopics.size > 0) {
+            window.dispatchEvent(
+              new CustomEvent('kltn_post_ws_reconnected', { detail: { posts: Array.from(this.postTopics.keys()) } })
             );
           }
 
@@ -248,6 +271,7 @@ class LiveStreamWebSocketService {
 
   public subscribeRoom(postId: string, callback?: LiveSignalCallback): () => void {
     this.subscribedRooms.add(postId);
+    this.roomRefs.set(postId, (this.roomRefs.get(postId) ?? 0) + 1);
 
     if (callback) {
       if (!this.signalCallbacks.has(postId)) {
@@ -264,18 +288,120 @@ class LiveStreamWebSocketService {
       this.setupStompSubscription(postId);
     }
 
+    let released = false;
     return () => {
-      if (callback && this.signalCallbacks.has(postId)) {
-        this.signalCallbacks.get(postId)!.delete(callback);
+      if (released) return;
+      released = true;
+      if (callback) {
+        this.signalCallbacks.get(postId)?.delete(callback);
       }
-      if (!this.signalCallbacks.has(postId) || this.signalCallbacks.get(postId)!.size === 0) {
-        const sub = this.roomSubscriptions.get(postId);
-        if (sub) {
-          try { sub.unsubscribe(); } catch {}
-          this.roomSubscriptions.delete(postId);
+
+      // Chỉ gỡ đăng ký STOMP khi bên dùng cuối cùng rời đi. Trước đây chỉ đếm các bên có callback, nên chỉ cần
+      // WebRTC người xem/chủ phòng rời (hoặc dựng lại phiên) là phòng bị gỡ khỏi cả trang/thẻ live đang mở: bình
+      // luận và cảm xúc dừng mà không có gì đăng ký lại.
+      const remaining = (this.roomRefs.get(postId) ?? 1) - 1;
+      if (remaining > 0) {
+        this.roomRefs.set(postId, remaining);
+        return;
+      }
+      this.roomRefs.delete(postId);
+      const sub = this.roomSubscriptions.get(postId);
+      if (sub) {
+        try { sub.unsubscribe(); } catch {}
+        this.roomSubscriptions.delete(postId);
+      }
+      this.signalCallbacks.delete(postId);
+      this.subscribedRooms.delete(postId);
+    };
+  }
+
+  private ensurePostSubscription(postId: string) {
+    const entry = this.postTopics.get(postId);
+    if (!entry || entry.sub) return;
+    if (!this.isConnected() || !this.client) {
+      void this.connect().then((ok) => {
+        if (ok) this.ensurePostSubscription(postId);
+      });
+      return;
+    }
+    try {
+      entry.sub = this.client.subscribe(`/topic/posts/${postId}`, (msg) => {
+        try {
+          const evt = JSON.parse(msg.body) as PostRealtimeEvent;
+          entry.callbacks.forEach((cb) => {
+            try { cb(evt); } catch (e) { console.error('[LiveStreamWS] Post event callback error:', e); }
+          });
+        } catch (e) {
+          console.error('[LiveStreamWS] Parse post event error:', e);
         }
-        this.signalCallbacks.delete(postId);
-        this.subscribedRooms.delete(postId);
+      });
+    } catch (err) {
+      console.error('[LiveStreamWS] Failed to subscribe post topic:', err);
+    }
+  }
+
+  private ensureFeedSubscription() {
+    if (this.feedSub || this.feedCallbacks.size === 0) return;
+    if (!this.isConnected() || !this.client) {
+      void this.connect().then((ok) => {
+        if (ok) this.ensureFeedSubscription();
+      });
+      return;
+    }
+    try {
+      this.feedSub = this.client.subscribe('/topic/feed', (msg) => {
+        try {
+          const evt = JSON.parse(msg.body) as FeedRealtimeEvent;
+          this.feedCallbacks.forEach((cb) => {
+            try { cb(evt); } catch (e) { console.error('[LiveStreamWS] Feed event callback error:', e); }
+          });
+        } catch (e) {
+          console.error('[LiveStreamWS] Parse feed event error:', e);
+        }
+      });
+    } catch (err) {
+      console.error('[LiveStreamWS] Failed to subscribe feed topic:', err);
+    }
+  }
+
+  /** Nhận sự kiện "có bài viết mới" cho bảng tin. Trả về hàm huỷ; kênh chỉ gỡ khi không còn ai nghe. */
+  public subscribeFeedEvents(callback: FeedEventCallback): () => void {
+    this.feedCallbacks.add(callback);
+    this.ensureFeedSubscription();
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      this.feedCallbacks.delete(callback);
+      if (this.feedCallbacks.size === 0) {
+        try { this.feedSub?.unsubscribe(); } catch {}
+        this.feedSub = undefined;
+      }
+    };
+  }
+
+  /** Nhận bình luận mới/xoá của một bài viết theo thời gian thực. Trả về hàm huỷ; kênh chỉ gỡ khi bên dùng cuối cùng rời đi. */
+  public subscribePostEvents(postId: string, callback: PostEventCallback): () => void {
+    let entry = this.postTopics.get(postId);
+    if (!entry) {
+      entry = { refs: 0, callbacks: new Set() };
+      this.postTopics.set(postId, entry);
+    }
+    entry.refs += 1;
+    entry.callbacks.add(callback);
+    this.ensurePostSubscription(postId);
+
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      const current = this.postTopics.get(postId);
+      if (!current) return;
+      current.callbacks.delete(callback);
+      current.refs -= 1;
+      if (current.refs <= 0) {
+        try { current.sub?.unsubscribe(); } catch {}
+        this.postTopics.delete(postId);
       }
     };
   }
@@ -333,6 +459,10 @@ class LiveStreamWebSocketService {
     this.boundToken = null;
     this.roomSubscriptions.clear();
     this.signalCallbacks.clear();
+    this.roomRefs.clear();
+    this.postTopics.clear();
+    this.feedCallbacks.clear();
+    this.feedSub = undefined;
   }
 }
 

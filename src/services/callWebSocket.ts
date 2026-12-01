@@ -6,6 +6,7 @@ import { authService } from './authService';
 import { store } from '../store/store';
 import { getWebSocketUrl } from '../utils/wsUrl';
 import { setAccessToken } from '../store/slices/authSlice';
+import { getFreshAccessToken } from "../utils/freshAccessToken";
 
 type SignalCallback = (signal: WebRtcSignal) => void;
 
@@ -90,10 +91,11 @@ class CallWebSocketService {
 
       this.client = new Client({
         webSocketFactory: () => new SockJS(wsUrl),
-        beforeConnect: () => {
-          const freshToken = store.getState().auth.accessToken;
-          if (freshToken && this.client) {
-            this.client.connectHeaders = {
+        // Token còn hạn cho mỗi lần (nối lại): store chỉ được làm mới khi có request HTTP gặp 401
+        beforeConnect: async (client) => {
+          const freshToken = await getFreshAccessToken();
+          if (freshToken) {
+            client.connectHeaders = {
               Authorization: `Bearer ${freshToken}`,
               access_token: freshToken,
             };

@@ -43,6 +43,7 @@ export const ChatBox: React.FC<ChatBoxProps> = ({ friend, onClose, onNavigatePro
     user,
     messages,
     inputText,
+    peerTyping,
     setInputText,
     isMinimized,
     setIsMinimized,
@@ -242,6 +243,7 @@ export const ChatBox: React.FC<ChatBoxProps> = ({ friend, onClose, onNavigatePro
           onRecallMessage={handleRecallMessage}
           onDeleteForMe={handleDeleteForMe}
           scrollToBottom={scrollToBottom}
+          isPeerTyping={peerTyping}
         />
 
         <ChatBoxInputFooter

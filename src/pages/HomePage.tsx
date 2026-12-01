@@ -1,4 +1,4 @@
-import React, { useRef, useEffect } from 'react';
+import React, { useRef, useEffect, useState } from 'react';
 import { Header } from '../components/layout/header-bar';
 import { SidebarLeft } from '../components/layout/SidebarLeft';
 import { SidebarRight } from '../components/layout/SidebarRight';
@@ -13,6 +13,9 @@ import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
 import { Flame, Clock, Sparkles, RefreshCw, AlertTriangle, FileQuestion, Loader2, CheckCircle2 } from 'lucide-react';
 import { SystemAnnouncementBanner } from '../components/common/SystemAnnouncementBanner';
+import { liveStreamWebSocketService } from '../services/liveStreamWebSocket';
+import { postService } from '../services/api';
+import { myFriendIdsMemoryCache } from '../services/userService';
 
 interface HomePageProps {
   activeNavTab: string;
@@ -65,8 +68,38 @@ export const HomePage: React.FC<HomePageProps> = ({
   onShowSeen,
 }) => {
   const { t } = useLanguage();
-  const { isAuthenticated, openLoginModal } = useAuth();
+  const { user, isAuthenticated, openLoginModal } = useAuth();
   const observerRef = useRef<HTMLDivElement | null>(null);
+
+  // Thời gian thực: bạn bè vừa đăng bài -> hiện nút "Có bài viết mới", bấm để tải lại bảng tin
+  // (không tự chèn vào danh sách để khỏi làm giật khi người dùng đang đọc)
+  const [newPostIds, setNewPostIds] = useState<string[]>([]);
+  useEffect(() => {
+    if (!isAuthenticated || !user?.id) return;
+    return liveStreamWebSocketService.subscribeFeedEvents((evt) => {
+      if (!evt.authorId || evt.authorId === user.id || evt.groupId) return;
+      if (evt.privacy !== 'PUBLIC' && evt.privacy !== 'FRIENDS') return;
+      if (!myFriendIdsMemoryCache.has(evt.authorId) && !myFriendIdsMemoryCache.has(evt.authorId.toLowerCase())) return;
+      setNewPostIds((prev) => (prev.includes(evt.postId) ? prev : [...prev, evt.postId]));
+    });
+  }, [isAuthenticated, user?.id]);
+  const showNewPosts = async () => {
+    const ids = newPostIds;
+    setNewPostIds([]);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    // Bảng tin xếp theo mức liên quan nên tải lại có thể đặt bài mới ở giữa trang (vị trí 9/10 khi đo). Người dùng bấm "Có bài viết mới"
+    // là muốn thấy ngay các bài đó ở đầu: nạp đúng các bài vừa được thông báo (kiểm quyền xem ở máy chủ) rồi chèn lên đầu.
+    let added = 0;
+    for (const id of ids) {
+      try {
+        const post = await postService.getPostById(id);
+        if (post) { onPostCreated(post); added += 1; }
+      } catch {
+        // bài đã bị xoá/ẩn hoặc không xem được: bỏ qua
+      }
+    }
+    if (added === 0) fetchFeed(false);
+  };
 
   // Infinite Scroll Intersection Observer [UC-FE02]
   useEffect(() => {
@@ -162,6 +195,21 @@ export const HomePage: React.FC<HomePageProps> = ({
                 className="px-2.5 py-1 bg-amber-600 text-white rounded-md font-bold hover:bg-amber-700 transition cursor-pointer shrink-0"
               >
                 Thử lại
+              </button>
+            </div>
+          )}
+
+          {newPostIds.length > 0 && (
+            <div className="sticky top-16 z-20 mb-3 flex justify-center">
+              <button
+                type="button"
+                onClick={showNewPosts}
+                className="flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full bg-[#1877f2] px-5 text-sm font-bold text-white shadow-lg transition hover:bg-[#166fe5] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1877f2]"
+                role="status"
+                aria-live="polite"
+              >
+                <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                {newPostIds.length === 1 ? 'Có 1 bài viết mới' : `Có ${newPostIds.length} bài viết mới`}
               </button>
             </div>
           )}

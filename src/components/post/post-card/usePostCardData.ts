@@ -1,10 +1,11 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../../../context/AuthContext';
 import { useLanguage } from '../../../context/LanguageContext';
 import { useToast } from '../../../context/ToastContext';
 import { Comment, Post } from '../../../types';
 import { postService, userService, fetchAuthorProfile, fetchGroupMeta, groupMetaCache } from '../../../services/api';
 import { useNearViewport } from '../../../utils/useNearViewport';
+import { liveStreamWebSocketService, PostRealtimeEvent } from '../../../services/liveStreamWebSocket';
 import { hidePostLocally } from '../../../utils/hiddenPosts';
 import { getApiErrorMessage } from '../../../utils/apiError';
 
@@ -352,6 +353,67 @@ export const usePostCardData = ({ post, onDeletePost }: UsePostCardDataProps) =>
         .finally(() => setLoadingComments(false));
     }
   }, [showCommentModal, comments.length, post.id, post.isOptimistic, post.commentsCount]);
+
+  // Thời gian thực: bình luận mới/xoá của bài viết đang hiện trên màn hình (máy chủ phát qua Redis -> call-service).
+  // Sự kiện chỉ mang mã định danh + số đếm; nội dung được tải lại qua REST nên quyền xem bài vẫn được kiểm tra ở máy chủ.
+  const commentsRef = useRef<Comment[]>(comments);
+  commentsRef.current = comments;
+  useEffect(() => {
+    if (!nearViewport || !post.id || post.isOptimistic || post.id.startsWith('temp-')) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const refresh = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        postService
+          .getComments(post.id)
+          .then((fetched) => {
+            if (cancelled || !Array.isArray(fetched)) return;
+            setComments((prev) => {
+              const known = new Map(prev.map((c) => [c.id, c]));
+              // Giữ nguyên tên/ảnh đã tra cho bình luận cũ, chỉ nhận bản mới nhất của nội dung
+              return fetched.map((c) => {
+                const old = known.get(c.id);
+                return old ? { ...c, authorName: old.authorName || c.authorName, authorAvatar: old.authorAvatar || c.authorAvatar } : c;
+              });
+            });
+            setCommentsCount((prev) => Math.max(0, Math.max(prev, fetched.length)));
+          })
+          .catch(() => {});
+      }, 150);
+    };
+
+    const onEvent = (evt: PostRealtimeEvent) => {
+      if (evt.event === 'REACTION_CHANGED') {
+        // Người khác thả/bỏ cảm xúc: cập nhật số đếm. Thao tác của chính mình đã được áp dụng ngay khi bấm.
+        if (typeof evt.likesCount === 'number' && evt.authorId !== user?.id) setLikesCount(evt.likesCount);
+        return;
+      }
+      if (typeof evt.commentCount === 'number') setCommentsCount(evt.commentCount);
+      if (evt.event === 'COMMENT_DELETED' && evt.commentId) {
+        setComments((prev) => prev.filter((c) => c.id !== evt.commentId && c.parentCommentId !== evt.commentId));
+        return;
+      }
+      // Bình luận do chính mình vừa gửi đã có sẵn trong danh sách: không cần tải lại
+      if (evt.commentId && commentsRef.current.some((c) => c.id === evt.commentId)) return;
+      refresh();
+    };
+
+    const unsubscribe = liveStreamWebSocketService.subscribePostEvents(post.id, onEvent);
+    // Kênh rớt rồi nối lại: những bình luận phát lúc đó không được gửi lại
+    const onReconnected = (e: Event) => {
+      const posts = (e as CustomEvent<{ posts?: string[] }>).detail?.posts ?? [];
+      if (posts.includes(post.id)) refresh();
+    };
+    window.addEventListener('kltn_post_ws_reconnected', onReconnected);
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+      window.removeEventListener('kltn_post_ws_reconnected', onReconnected);
+      unsubscribe();
+    };
+  }, [post.id, post.isOptimistic, nearViewport, user?.id]);
 
   const getReactionLabel = (emoji: string) => {
     switch (emoji) {
