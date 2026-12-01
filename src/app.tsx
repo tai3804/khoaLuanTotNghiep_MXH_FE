@@ -36,6 +36,7 @@ const SupportInboxPage = lazy(() => import('./pages/SupportInboxPage').then((m) 
 const SavedPage = lazy(() => import('./pages/SavedPage').then((m) => ({ default: m.SavedPage })));
 const InterestMapPage = lazy(() => import('./pages/InterestMapPage').then((m) => ({ default: m.InterestMapPage })));
 const PostDetailPage = lazy(() => import('./pages/PostDetailPage').then((m) => ({ default: m.PostDetailPage })));
+const NotFoundPage = lazy(() => import('./pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage })));
 const LiveStreamPage = lazy(() => import('./pages/LiveStreamPage').then((m) => ({ default: m.LiveStreamPage })));
 const RateLimitTestPage = lazy(() => import('./pages/RateLimitTestPage').then((m) => ({ default: m.RateLimitTestPage })));
 
@@ -714,6 +715,7 @@ export const App: React.FC = () => {
         />
         <Route path="/live/:postId" element={<LiveStreamPage />} />
         <Route path="/test" element={<RateLimitTestPage />} />
+        <Route path="*" element={<NotFoundPage />} />
       </Routes>
       </Suspense>
 

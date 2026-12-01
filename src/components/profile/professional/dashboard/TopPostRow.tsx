@@ -37,7 +37,17 @@ export const TopPostRow: React.FC<TopPostRowProps> = ({ post, rank, onViewInsigh
 
         {/* Thumbnail preview */}
         <div className="w-12 h-12 rounded-lg bg-gray-200 dark:bg-neutral-700 shrink-0 overflow-hidden flex items-center justify-center">
-          {post.firstMediaUrl ? (
+          {post.firstMediaUrl && /\.(mp4|webm|mov|m4v)([?#]|$)/i.test(post.firstMediaUrl) ? (
+            // Bài đầu bảng là video: <img> không hiển thị được video nên trước đây chỉ còn ô xám trống
+            <video
+              src={`${post.firstMediaUrl}#t=0.1`}
+              muted
+              playsInline
+              preload="metadata"
+              className="w-full h-full object-cover"
+              aria-hidden="true"
+            />
+          ) : post.firstMediaUrl ? (
             <img
               src={post.firstMediaUrl}
               alt=""
