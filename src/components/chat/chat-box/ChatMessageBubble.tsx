@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import { MoreHorizontal, Undo2, Edit2, Trash2, Check, CheckCheck } from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { MoreHorizontal, Undo2, Edit2, Trash2, Check, CheckCheck, Forward } from 'lucide-react';
 import { UserAvatar } from '../../common/UserAvatar';
 import { Message } from './useChatBoxData';
 import { ChatFileAttachment } from './ChatFileAttachment';
@@ -18,6 +19,7 @@ interface ChatMessageBubbleProps {
   onEdit: (messageId: string, newContent: string) => Promise<void>;
   onRecall: (messageId: string) => Promise<void>;
   onDeleteForMe: (messageId: string) => Promise<void>;
+  onForward?: (msg: Message) => void;
   onMediaLoad?: () => void;
 }
 
@@ -88,6 +90,7 @@ export const ChatMessageBubble: React.FC<ChatMessageBubbleProps> = ({
   onEdit,
   onRecall,
   onDeleteForMe,
+  onForward,
   onMediaLoad,
 }) => {
   const { t, language } = useLanguage();
@@ -95,6 +98,8 @@ export const ChatMessageBubble: React.FC<ChatMessageBubbleProps> = ({
 
   const [isEditing, setIsEditing] = useState(false);
   const [showMenu, setShowMenu] = useState(false);
+  const [menuPos, setMenuPos] = useState<{ top?: number; bottom?: number; left: number }>({ left: 8 });
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const [imageError, setImageError] = useState(false);
 
   const isRecalled = Boolean(msg.deleted || (msg as any).isDeleted || (msg as any).type === 'MESSAGE_RECALLED');
@@ -119,6 +124,27 @@ export const ChatMessageBubble: React.FC<ChatMessageBubbleProps> = ({
   // Đang tải lên: hiển thị ngay bản xem trước trên máy, kèm tiến độ "Đang xử lý"
   const displayUrl = msg.previewUrl || mediaUrl;
   const processing = msg.uploadProgress !== undefined;
+
+  // Menu hiển thị bằng position: fixed trong portal để không bị khung cuộn của danh sách tin nhắn cắt mất
+  const MENU_WIDTH = 176;
+  const toggleMenu = () => {
+    if (showMenu) {
+      setShowMenu(false);
+      return;
+    }
+    const rect = triggerRef.current?.getBoundingClientRect();
+    if (rect) {
+      const preferred = isMe ? rect.right - MENU_WIDTH : rect.left;
+      const left = Math.min(Math.max(8, preferred), window.innerWidth - MENU_WIDTH - 8);
+      const openUp = rect.top > 190;
+      setMenuPos(
+        openUp
+          ? { left, bottom: window.innerHeight - rect.top + 4 }
+          : { left, top: Math.min(rect.bottom + 4, window.innerHeight - 190) }
+      );
+    }
+    setShowMenu(true);
+  };
 
   const handleSaveEdit = async (newContent: string) => {
     await onEdit(msg.id, newContent);
@@ -155,8 +181,8 @@ export const ChatMessageBubble: React.FC<ChatMessageBubbleProps> = ({
 
   return (
     <div
-      className={`group relative flex flex-col ${isMe ? 'items-end' : 'items-start'} my-0.5`}
-      onMouseLeave={() => setShowMenu(false)}
+      data-message-id={msg.id}
+      className={`group relative flex flex-col ${isMe ? 'items-end' : 'items-start'} my-0.5 rounded-xl transition-colors duration-500`}
     >
       {/* Group Member Name */}
       {isGroup && !isMe && msg.senderName && (
@@ -258,10 +284,11 @@ export const ChatMessageBubble: React.FC<ChatMessageBubbleProps> = ({
 
         {/* Hover Action Menu Trigger (Only if not editing & not recalled) */}
         {!isEditing && !isRecalled && !msg.id.startsWith('msg-') && (
-          <div className="relative opacity-0 group-hover:opacity-100 transition-opacity self-center">
+          <div className={`relative transition-opacity self-center ${showMenu ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
             <button
+              ref={triggerRef}
               type="button"
-              onClick={() => setShowMenu((prev) => !prev)}
+              onClick={toggleMenu}
               className="p-1 rounded-full text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-[#3a3b3c] transition cursor-pointer"
               title={t('chat.messageOptions', isEn ? 'Message options' : 'Tùy chọn tin nhắn')}
             >
@@ -269,56 +296,75 @@ export const ChatMessageBubble: React.FC<ChatMessageBubbleProps> = ({
             </button>
 
             {/* Action Popup Menu */}
-            {showMenu && (
-              <div
-                className={`absolute z-30 bottom-full mb-1 ${
-                  isMe ? 'right-0' : 'left-0'
-                } w-44 bg-white dark:bg-[#242526] rounded-xl shadow-xl border border-gray-100 dark:border-[#3e4042] py-1 text-xs text-gray-700 dark:text-[#e4e6eb]`}
-              >
-                {/* Edit (only own text messages) */}
-                {isMe && !isFile && !isVideo && !isImage && !isSolelyPostUrl && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowMenu(false);
-                      setIsEditing(true);
-                    }}
-                    className="w-full px-3 py-1.5 flex items-center gap-2 hover:bg-gray-100 dark:hover:bg-[#3a3b3c] transition text-left cursor-pointer"
+            {showMenu &&
+              createPortal(
+                <>
+                  <div className="fixed inset-0 z-[9998]" onClick={() => setShowMenu(false)} onContextMenu={(e) => { e.preventDefault(); setShowMenu(false); }} />
+                  <div
+                    style={{ position: 'fixed', top: menuPos.top, bottom: menuPos.bottom, left: menuPos.left, width: MENU_WIDTH }}
+                    className="z-[9999] bg-white dark:bg-[#242526] rounded-xl shadow-xl border border-gray-100 dark:border-[#3e4042] py-1 text-xs text-gray-700 dark:text-[#e4e6eb]"
                   >
-                    <Edit2 className="w-3.5 h-3.5 text-blue-500" />
-                    <span>{t('chat.edit', isEn ? 'Edit' : 'Chỉnh sửa')}</span>
-                  </button>
-                )}
+                    {/* Forward */}
+                    {onForward && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowMenu(false);
+                          onForward(msg);
+                        }}
+                        className="w-full px-3 py-1.5 flex items-center gap-2 hover:bg-gray-100 dark:hover:bg-[#3a3b3c] transition text-left cursor-pointer"
+                      >
+                        <Forward className="w-3.5 h-3.5 text-[#1877f2]" />
+                        <span>{isEn ? 'Forward' : 'Chuyển tiếp'}</span>
+                      </button>
+                    )}
 
-                {/* Recall for everyone (only sender) */}
-                {isMe && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowMenu(false);
-                      onRecall(msg.id);
-                    }}
-                    className="w-full px-3 py-1.5 flex items-center gap-2 hover:bg-gray-100 dark:hover:bg-[#3a3b3c] transition text-left text-amber-600 dark:text-amber-400 cursor-pointer"
-                  >
-                    <Undo2 className="w-3.5 h-3.5" />
-                    <span>{t('chat.unsendForEveryone', isEn ? 'Unsend for everyone' : 'Thu hồi với mọi người')}</span>
-                  </button>
-                )}
+                    {/* Edit (only own text messages) */}
+                    {isMe && !isFile && !isVideo && !isImage && !isSolelyPostUrl && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowMenu(false);
+                          setIsEditing(true);
+                        }}
+                        className="w-full px-3 py-1.5 flex items-center gap-2 hover:bg-gray-100 dark:hover:bg-[#3a3b3c] transition text-left cursor-pointer"
+                      >
+                        <Edit2 className="w-3.5 h-3.5 text-blue-500" />
+                        <span>{t('chat.edit', isEn ? 'Edit' : 'Chỉnh sửa')}</span>
+                      </button>
+                    )}
 
-                {/* Delete for me */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowMenu(false);
-                    onDeleteForMe(msg.id);
-                  }}
-                  className="w-full px-3 py-1.5 flex items-center gap-2 hover:bg-gray-100 dark:hover:bg-[#3a3b3c] transition text-left text-red-600 dark:text-red-400 cursor-pointer"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span>{t('chat.deleteForYou', isEn ? 'Delete for you' : 'Xóa ở phía bạn')}</span>
-                </button>
-              </div>
-            )}
+                    {/* Recall for everyone (only sender) */}
+                    {isMe && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowMenu(false);
+                          onRecall(msg.id);
+                        }}
+                        className="w-full px-3 py-1.5 flex items-center gap-2 hover:bg-gray-100 dark:hover:bg-[#3a3b3c] transition text-left text-amber-600 dark:text-amber-400 cursor-pointer"
+                      >
+                        <Undo2 className="w-3.5 h-3.5" />
+                        <span>{t('chat.unsendForEveryone', isEn ? 'Unsend for everyone' : 'Thu hồi với mọi người')}</span>
+                      </button>
+                    )}
+
+                    {/* Delete for me */}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowMenu(false);
+                        onDeleteForMe(msg.id);
+                      }}
+                      className="w-full px-3 py-1.5 flex items-center gap-2 hover:bg-gray-100 dark:hover:bg-[#3a3b3c] transition text-left text-red-600 dark:text-red-400 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>{t('chat.deleteForYou', isEn ? 'Delete for you' : 'Xóa ở phía bạn')}</span>
+                    </button>
+                  </div>
+                </>,
+                document.body
+              )}
           </div>
         )}
       </div>

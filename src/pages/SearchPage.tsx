@@ -50,6 +50,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({
   setActiveChatUser,
 }) => {
   const { t, language } = useLanguage();
+  const isEn = language === 'en';
   const { user: currentUser } = useAuth();
   const { showSuccess, showError, showInfo, showWarning } = useToast();
   const [searchParams] = useSearchParams();
@@ -74,67 +75,81 @@ export const SearchPage: React.FC<SearchPageProps> = ({
   });
 
   useEffect(() => {
-    const fetchResults = async () => {
-      const trimmed = query.trim();
-      if (!trimmed) return;
-      const isHashtag = trimmed.startsWith('#');
-      if (isHashtag) {
-        setActiveFilter('posts');
-      }
-      setLoading(true);
-      try {
-        const [usersRes, postsRes, hashtagPostsRes, groupsRes] = await Promise.all([
-          !isHashtag ? userService.searchUsers(trimmed).catch(() => []) : Promise.resolve([]),
-          postService.searchPosts ? postService.searchPosts(trimmed, 1, 20).catch(() => []) : Promise.resolve([]),
-          isHashtag && postService.getPostsByHashtag
-            ? postService.getPostsByHashtag(trimmed).catch(() => ({ posts: [] }))
-            : Promise.resolve({ posts: [] }),
-          !isHashtag ? groupService.searchGroups(trimmed).catch(() => []) : Promise.resolve([]),
-        ]);
+    const trimmed = query.trim();
+    if (!trimmed) return;
+    const isHashtag = trimmed.startsWith('#');
+    if (isHashtag) setActiveFilter('posts');
 
-        const userList = Array.isArray(usersRes) ? usersRes : [];
-        setUsers(userList);
-
-        const hashtagPosts = Array.isArray((hashtagPostsRes as any)?.posts) ? (hashtagPostsRes as any).posts : [];
-        const regularPosts = Array.isArray(postsRes) ? postsRes : [];
-        const combined = [...hashtagPosts, ...regularPosts];
-        const seen = new Set<string>();
-        const dedupedPosts: Post[] = [];
-        for (const p of combined) {
-          if (p?.id && !seen.has(String(p.id))) {
-            seen.add(String(p.id));
-            dedupedPosts.push(p);
-          }
-        }
-        setPosts(dedupedPosts);
-        setGroups(Array.isArray(groupsRes) ? groupsRes : []);
-
-        // Load connection status for search results
-        if (currentUser?.id) {
-          const statuses: Record<string, any> = {};
-          await Promise.all(
-            userList.map(async (u: any) => {
-              const uid = String(u.userId || u.id);
-              if (uid && uid !== String(currentUser.id)) {
-                try {
-                  const st = await userService.getConnectionStatus(uid);
-                  if (st) {
-                    statuses[uid] = st;
-                  }
-                } catch {}
-              }
-            })
-          );
-          setFriendStatuses(statuses);
-        }
-      } catch (err) {
-        console.error('Search error:', err);
-      } finally {
-        setLoading(false);
-      }
+    // Mỗi nguồn kết quả hiển thị ngay khi về, không chờ nguồn chậm nhất (tìm bài viết gọi embedding AI)
+    let cancelled = false;
+    let settled = 0;
+    const total = 3;
+    setLoading(true);
+    setUsers([]);
+    setGroups([]);
+    setPosts([]);
+    const markSettled = (hasData: boolean) => {
+      if (cancelled) return;
+      settled += 1;
+      if (hasData || settled >= total) setLoading(false);
     };
 
-    fetchResults();
+    const hashtagPromise: Promise<Post[]> = isHashtag && postService.getPostsByHashtag
+      ? postService.getPostsByHashtag(trimmed).then((r: any) => (Array.isArray(r?.posts) ? r.posts : [])).catch(() => [])
+      : Promise.resolve([]);
+
+    // 1. Người dùng
+    (isHashtag ? Promise.resolve([]) : userService.searchUsers(trimmed).catch(() => []))
+      .then((res) => {
+        if (cancelled) return;
+        const userList = Array.isArray(res) ? res : [];
+        setUsers(userList);
+        markSettled(userList.length > 0);
+
+        // Trạng thái kết bạn tải nền cho vài người đầu, không chặn kết quả
+        if (currentUser?.id) {
+          userList.slice(0, 12).forEach(async (u: any) => {
+            const uid = String(u.userId || u.id);
+            if (!uid || uid === String(currentUser.id)) return;
+            try {
+              const st = await userService.getConnectionStatus(uid);
+              if (st && !cancelled) setFriendStatuses((prev) => ({ ...prev, [uid]: st }));
+            } catch {}
+          });
+        }
+      });
+
+    // 2. Nhóm
+    (isHashtag ? Promise.resolve([]) : groupService.searchGroups(trimmed).catch(() => []))
+      .then((res) => {
+        if (cancelled) return;
+        const list = Array.isArray(res) ? res : [];
+        setGroups(list);
+        markSettled(list.length > 0);
+      });
+
+    // 3. Bài viết (hashtag + tìm theo ngữ nghĩa)
+    Promise.all([
+      hashtagPromise,
+      // Tìm theo hashtag đã có đường riêng chính xác; không gọi thêm tìm ngữ nghĩa (tốn embedding và chờ lâu)
+      !isHashtag && postService.searchPosts ? postService.searchPosts(trimmed, 1, 20).catch(() => [] as Post[]) : Promise.resolve([] as Post[]),
+    ]).then(([hashtagPosts, regularPosts]) => {
+      if (cancelled) return;
+      const seen = new Set<string>();
+      const deduped: Post[] = [];
+      for (const p of [...hashtagPosts, ...(Array.isArray(regularPosts) ? regularPosts : [])]) {
+        if (p?.id && !seen.has(String(p.id))) {
+          seen.add(String(p.id));
+          deduped.push(p);
+        }
+      }
+      setPosts(deduped);
+      markSettled(deduped.length > 0);
+    });
+
+    return () => {
+      cancelled = true;
+    };
   }, [query, currentUser?.id]);
 
   useEffect(() => {
@@ -178,7 +193,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({
 
   const handleSendFriendRequest = async (targetId: string) => {
     if (!currentUser) {
-      showWarning('Vui lòng đăng nhập để gửi lời mời kết bạn');
+      showWarning(isEn ? 'Please log in to send a friend request' : 'Vui lòng đăng nhập để gửi lời mời kết bạn');
       return;
     }
     setActionLoading((prev) => ({ ...prev, [targetId]: true }));
@@ -188,10 +203,10 @@ export const SearchPage: React.FC<SearchPageProps> = ({
         ...prev,
         [targetId]: { ...(prev[targetId] || { isFriend: false, hasPendingReceived: false }), hasPendingSent: true },
       }));
-      showSuccess('Đã gửi lời mời kết bạn');
+      showSuccess(isEn ? 'Friend request sent' : 'Đã gửi lời mời kết bạn');
       window.dispatchEvent(new CustomEvent('friend_status_updated'));
     } catch (err: any) {
-      showError(err.response?.data?.message || err.message || 'Không thể gửi lời mời kết bạn');
+      showError(err.response?.data?.message || err.message || (isEn ? 'Could not send friend request' : 'Không thể gửi lời mời kết bạn'));
     } finally {
       setActionLoading((prev) => ({ ...prev, [targetId]: false }));
     }
@@ -205,10 +220,10 @@ export const SearchPage: React.FC<SearchPageProps> = ({
         ...prev,
         [targetId]: { ...(prev[targetId] || { isFriend: false, hasPendingReceived: false }), hasPendingSent: false },
       }));
-      showInfo('Đã hủy lời mời kết bạn');
+      showInfo(isEn ? 'Friend request cancelled' : 'Đã hủy lời mời kết bạn');
       window.dispatchEvent(new CustomEvent('friend_status_updated'));
     } catch (err: any) {
-      showError(err.response?.data?.message || err.message || 'Không thể hủy lời mời');
+      showError(err.response?.data?.message || err.message || (isEn ? 'Could not cancel the request' : 'Không thể hủy lời mời'));
     } finally {
       setActionLoading((prev) => ({ ...prev, [targetId]: false }));
     }
@@ -222,10 +237,10 @@ export const SearchPage: React.FC<SearchPageProps> = ({
         ...prev,
         [targetId]: { ...(prev[targetId] || { hasPendingSent: false }), isFriend: true, hasPendingReceived: false },
       }));
-      showSuccess('Đã chấp nhận lời mời kết bạn');
+      showSuccess(isEn ? 'Friend request accepted' : 'Đã chấp nhận lời mời kết bạn');
       window.dispatchEvent(new CustomEvent('friend_status_updated'));
     } catch (err: any) {
-      showError(err.response?.data?.message || err.message || 'Không thể chấp nhận lời mời');
+      showError(err.response?.data?.message || err.message || (isEn ? 'Could not accept the request' : 'Không thể chấp nhận lời mời'));
     } finally {
       setActionLoading((prev) => ({ ...prev, [targetId]: false }));
     }
@@ -239,10 +254,10 @@ export const SearchPage: React.FC<SearchPageProps> = ({
         ...prev,
         [targetId]: { ...(prev[targetId] || { hasPendingSent: false, isFriend: false }), hasPendingReceived: false },
       }));
-      showInfo('Đã từ chối lời mời kết bạn');
+      showInfo(isEn ? 'Friend request declined' : 'Đã từ chối lời mời kết bạn');
       window.dispatchEvent(new CustomEvent('friend_status_updated'));
     } catch (err: any) {
-      showError(err.response?.data?.message || err.message || 'Không thể từ chối lời mời');
+      showError(err.response?.data?.message || err.message || (isEn ? 'Could not decline the request' : 'Không thể từ chối lời mời'));
     } finally {
       setActionLoading((prev) => ({ ...prev, [targetId]: false }));
     }
@@ -255,7 +270,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({
 
   const requireLogin = (action: () => void) => {
     if (!currentUser) {
-      showWarning('Vui lòng đăng nhập để tham gia nhóm');
+      showWarning(isEn ? 'Please log in to join a group' : 'Vui lòng đăng nhập để tham gia nhóm');
       return;
     }
     action();
@@ -266,13 +281,13 @@ export const SearchPage: React.FC<SearchPageProps> = ({
     return (
       <div className="bg-white dark:bg-[#242526] rounded-xl shadow-sm border border-gray-200 dark:border-[#393a3b] p-4 mb-4">
         <div className="flex items-center justify-between mb-4">
-          <h3 className="text-lg font-bold text-gray-900 dark:text-[#e4e6eb]">Mọi người</h3>
+          <h3 className="text-lg font-bold text-gray-900 dark:text-[#e4e6eb]">{isEn ? 'People' : 'Mọi người'}</h3>
           {activeFilter === 'all' && users.length > 4 && (
             <button
               onClick={() => setActiveFilter('users')}
               className="text-xs font-semibold text-[#1877f2] dark:text-[#2d88ff] hover:underline flex items-center gap-1 cursor-pointer"
             >
-              Xem tất cả ({users.length})
+              {isEn ? 'See all' : 'Xem tất cả'} ({users.length})
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           )}
@@ -286,7 +301,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({
                 String((currentUser as any).profileId || '') === uid
               )
             );
-            const name = [u.lastName, u.middleName, u.firstName].filter(Boolean).join(' ').trim() || u.fullName || u.username || 'Người dùng';
+            const name = [u.lastName, u.middleName, u.firstName].filter(Boolean).join(' ').trim() || u.fullName || u.username || (isEn ? 'User' : 'Người dùng');
             const avatar = u.avatarUrl || u.avatar || '/default-avatar.png';
             const status = friendStatuses[uid];
             const isLoading = Boolean(actionLoading[uid]);
@@ -318,22 +333,22 @@ export const SearchPage: React.FC<SearchPageProps> = ({
                 <div className="flex items-center gap-2 self-end sm:self-center shrink-0">
                   {isMe ? (
                     <span className="px-3 py-1.5 bg-gray-100 dark:bg-[#3a3b3c] text-gray-600 dark:text-[#b0b3b8] text-xs font-semibold rounded-lg">
-                      Bạn
+                      {isEn ? 'You' : 'Bạn'}
                     </span>
                   ) : status?.isFriend ? (
                     <div className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400 text-xs font-semibold rounded-lg">
                       <UserCheck className="w-4 h-4" />
-                      <span>Bạn bè</span>
+                      <span>{isEn ? 'Friends' : 'Bạn bè'}</span>
                     </div>
                   ) : status?.hasPendingSent ? (
                     <button
                       onClick={() => handleCancelFriendRequest(uid)}
                       disabled={isLoading}
                       className="flex items-center gap-1.5 px-3 py-1.5 bg-gray-200 dark:bg-[#3a3b3c] hover:bg-rose-100 hover:text-rose-600 dark:hover:bg-rose-900/30 dark:hover:text-rose-400 text-gray-700 dark:text-[#e4e6eb] text-xs font-semibold rounded-lg transition cursor-pointer disabled:opacity-50"
-                      title="Bấm để hủy lời mời đã gửi"
+                      title={isEn ? 'Click to cancel the sent request' : 'Bấm để hủy lời mời đã gửi'}
                     >
                       {isLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <UserX className="w-3.5 h-3.5" />}
-                      <span>Đã gửi lời mời</span>
+                      <span>{isEn ? 'Request sent' : 'Đã gửi lời mời'}</span>
                     </button>
                   ) : status?.hasPendingReceived ? (
                     <div className="flex items-center gap-1.5">
@@ -343,14 +358,14 @@ export const SearchPage: React.FC<SearchPageProps> = ({
                         className="flex items-center gap-1.5 px-3 py-1.5 bg-[#1877f2] hover:bg-blue-600 text-white text-xs font-semibold rounded-lg transition cursor-pointer disabled:opacity-50"
                       >
                         {isLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <UserCheck className="w-3.5 h-3.5" />}
-                        <span>Chấp nhận</span>
+                        <span>{isEn ? 'Accept' : 'Chấp nhận'}</span>
                       </button>
                       <button
                         onClick={() => handleRejectFriendRequest(uid)}
                         disabled={isLoading}
                         className="px-2.5 py-1.5 bg-gray-200 dark:bg-[#3a3b3c] hover:bg-gray-300 dark:hover:bg-[#4e4f50] text-gray-700 dark:text-[#e4e6eb] text-xs font-semibold rounded-lg transition cursor-pointer disabled:opacity-50"
                       >
-                        Từ chối
+                        {isEn ? 'Decline' : 'Từ chối'}
                       </button>
                     </div>
                   ) : (
@@ -360,7 +375,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({
                       className="flex items-center gap-1.5 px-3 py-1.5 bg-[#1877f2] hover:bg-blue-600 text-white text-xs font-semibold rounded-lg transition cursor-pointer disabled:opacity-50"
                     >
                       {isLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <UserPlus className="w-3.5 h-3.5" />}
-                      <span>Thêm bạn bè</span>
+                      <span>{isEn ? 'Add friend' : 'Thêm bạn bè'}</span>
                     </button>
                   )}
 
@@ -384,13 +399,13 @@ export const SearchPage: React.FC<SearchPageProps> = ({
     return (
       <div className="bg-white dark:bg-[#242526] rounded-xl shadow-sm border border-gray-200 dark:border-[#393a3b] p-4 mb-4">
         <div className="flex items-center justify-between mb-4">
-          <h3 className="text-lg font-bold text-gray-900 dark:text-[#e4e6eb]">Nhóm</h3>
+          <h3 className="text-lg font-bold text-gray-900 dark:text-[#e4e6eb]">{isEn ? 'Groups' : 'Nhóm'}</h3>
           {activeFilter === 'all' && groups.length > 3 && (
             <button
               onClick={() => setActiveFilter('groups')}
               className="text-xs font-semibold text-[#1877f2] dark:text-[#2d88ff] hover:underline flex items-center gap-1 cursor-pointer"
             >
-              Xem tất cả ({groups.length})
+              {isEn ? 'See all' : 'Xem tất cả'} ({groups.length})
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           )}
@@ -429,17 +444,17 @@ export const SearchPage: React.FC<SearchPageProps> = ({
                       <h4 className="font-semibold text-gray-900 dark:text-[#e4e6eb] text-sm truncate">{group.name}</h4>
                       {group.isAdmin && (
                         <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300 font-bold shrink-0">
-                          Quản trị viên
+                          {isEn ? 'Admin' : 'Quản trị viên'}
                         </span>
                       )}
                     </div>
                     <div className="flex items-center gap-2 text-xs text-gray-500 dark:text-[#b0b3b8] mt-0.5">
                       <span className="flex items-center gap-1">
                         {isPrivate ? <Lock className="w-3 h-3" /> : <Globe className="w-3 h-3" />}
-                        {isPrivate ? 'Nhóm riêng tư' : 'Nhóm công khai'}
+                        {isPrivate ? (isEn ? 'Private group' : 'Nhóm riêng tư') : (isEn ? 'Public group' : 'Nhóm công khai')}
                       </span>
                       <span>•</span>
-                      <span>{group.memberCount || 1} thành viên</span>
+                      <span>{group.memberCount || 1} {isEn ? 'members' : 'thành viên'}</span>
                     </div>
                     {group.description && (
                       <p className="text-xs text-gray-600 dark:text-gray-300 mt-1 line-clamp-1">{group.description}</p>
@@ -450,11 +465,11 @@ export const SearchPage: React.FC<SearchPageProps> = ({
                 <div className="flex items-center gap-2 self-end sm:self-center shrink-0">
                   {group.isMember ? (
                     <span className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-50 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400">
-                      {group.isOwner ? 'Chủ nhóm' : group.isAdmin ? 'Quản trị viên' : group.isModerator ? 'Người kiểm duyệt' : 'Đã tham gia'}
+                      {group.isOwner ? (isEn ? 'Owner' : 'Chủ nhóm') : group.isAdmin ? (isEn ? 'Admin' : 'Quản trị viên') : group.isModerator ? (isEn ? 'Moderator' : 'Người kiểm duyệt') : (isEn ? 'Joined' : 'Đã tham gia')}
                     </span>
                   ) : group.joinStatus === 'BANNED' ? (
                     <span className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-gray-100 dark:bg-[#3a3b3c] text-gray-500">
-                      Bạn bị cấm khỏi nhóm
+                      {isEn ? 'You are banned from this group' : 'Bạn bị cấm khỏi nhóm'}
                     </span>
                   ) : group.joinStatus === 'INVITED' ? (
                     <>
@@ -464,14 +479,14 @@ export const SearchPage: React.FC<SearchPageProps> = ({
                         className="px-3 py-1.5 text-xs font-semibold rounded-lg transition cursor-pointer flex items-center gap-1.5 disabled:opacity-60 bg-[#1877f2] hover:bg-blue-600 text-white"
                       >
                         {isLoading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                        <span>Chấp nhận</span>
+                        <span>{isEn ? 'Accept' : 'Chấp nhận'}</span>
                       </button>
                       <button
                         onClick={() => requireLogin(() => respondToInvitation(group, false))}
                         disabled={isLoading}
                         className="px-3 py-1.5 text-xs font-semibold rounded-lg transition cursor-pointer disabled:opacity-60 bg-gray-200 dark:bg-[#3a3b3c] hover:bg-gray-300 dark:hover:bg-[#4e4f50] text-gray-700 dark:text-[#e4e6eb]"
                       >
-                        Từ chối
+                        {isEn ? 'Decline' : 'Từ chối'}
                       </button>
                     </>
                   ) : group.joinStatus === 'PENDING' ? (
@@ -479,10 +494,10 @@ export const SearchPage: React.FC<SearchPageProps> = ({
                       onClick={() => requireLogin(() => cancelRequest(group))}
                       disabled={isLoading}
                       className="px-3 py-1.5 text-xs font-semibold rounded-lg transition cursor-pointer flex items-center gap-1.5 disabled:opacity-60 bg-amber-100 hover:bg-amber-200 dark:bg-amber-900/40 dark:hover:bg-amber-900/60 text-amber-800 dark:text-amber-200"
-                      title="Bấm để hủy yêu cầu tham gia nhóm"
+                      title={isEn ? 'Click to cancel the join request' : 'Bấm để hủy yêu cầu tham gia nhóm'}
                     >
                       {isLoading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                      <span>Hủy yêu cầu</span>
+                      <span>{isEn ? 'Cancel request' : 'Hủy yêu cầu'}</span>
                     </button>
                   ) : (
                     <button
@@ -491,7 +506,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({
                       className="px-3 py-1.5 text-xs font-semibold rounded-lg transition cursor-pointer flex items-center gap-1.5 disabled:opacity-60 bg-[#1877f2] hover:bg-blue-600 text-white"
                     >
                       {isLoading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                      <span>{isPrivate ? 'Gửi yêu cầu tham gia' : 'Tham gia nhóm'}</span>
+                      <span>{isPrivate ? (isEn ? 'Request to join' : 'Gửi yêu cầu tham gia') : (isEn ? 'Join group' : 'Tham gia nhóm')}</span>
                     </button>
                   )}
 
@@ -499,7 +514,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({
                     onClick={() => navigate(`/groups/${group.id}`)}
                     className="px-3 py-1.5 bg-gray-100 dark:bg-[#3a3b3c] hover:bg-gray-200 dark:hover:bg-[#4e4f50] text-gray-800 dark:text-[#e4e6eb] text-xs font-semibold rounded-lg transition cursor-pointer"
                   >
-                    Xem nhóm
+                    {isEn ? 'View group' : 'Xem nhóm'}
                   </button>
                 </div>
               </div>
@@ -516,7 +531,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({
       <div className="space-y-4">
         {activeFilter === 'posts' && (
           <h3 className="text-lg font-bold text-gray-900 dark:text-[#e4e6eb] mb-2 bg-white dark:bg-[#242526] rounded-xl shadow-sm border border-gray-200 dark:border-[#393a3b] p-4">
-            Bài viết
+            {isEn ? 'Posts' : 'Bài viết'}
           </h3>
         )}
         {posts.map((post) => (
@@ -548,7 +563,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({
         {/* Search Sidebar */}
         <div className="hidden md:block w-[360px] flex-shrink-0 pt-4 pr-4">
           <div className="bg-white dark:bg-[#242526] rounded-xl shadow-sm border border-gray-200 dark:border-[#393a3b] p-2 sticky top-20">
-            <h2 className="text-xl font-bold p-3 border-b border-gray-100 dark:border-[#393a3b] mb-2">Kết quả tìm kiếm</h2>
+            <h2 className="text-xl font-bold p-3 border-b border-gray-100 dark:border-[#393a3b] mb-2">{isEn ? 'Search results' : 'Kết quả tìm kiếm'}</h2>
             <nav className="space-y-1">
               <button
                 onClick={() => setActiveFilter('all')}
@@ -562,7 +577,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({
                   <div className={`p-1.5 rounded-full ${activeFilter === 'all' ? 'bg-[#1877f2] text-white' : 'bg-gray-200 dark:bg-[#3a3b3c] text-gray-700 dark:text-[#e4e6eb]'}`}>
                     <LayoutGrid className="w-4 h-4" />
                   </div>
-                  <span className="font-semibold text-sm">Tất cả</span>
+                  <span className="font-semibold text-sm">{isEn ? 'All' : 'Tất cả'}</span>
                 </div>
               </button>
 
@@ -578,7 +593,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({
                   <div className={`p-1.5 rounded-full ${activeFilter === 'users' ? 'bg-[#1877f2] text-white' : 'bg-gray-200 dark:bg-[#3a3b3c] text-gray-700 dark:text-[#e4e6eb]'}`}>
                     <Users className="w-4 h-4" />
                   </div>
-                  <span className="font-semibold text-sm">Mọi người</span>
+                  <span className="font-semibold text-sm">{isEn ? 'People' : 'Mọi người'}</span>
                 </div>
                 {users.length > 0 && (
                   <span className="text-xs px-2 py-0.5 rounded-full bg-gray-100 dark:bg-[#3a3b3c] text-gray-600 dark:text-gray-300 font-semibold">
@@ -599,7 +614,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({
                   <div className={`p-1.5 rounded-full ${activeFilter === 'groups' ? 'bg-[#1877f2] text-white' : 'bg-gray-200 dark:bg-[#3a3b3c] text-gray-700 dark:text-[#e4e6eb]'}`}>
                     <Users2 className="w-4 h-4" />
                   </div>
-                  <span className="font-semibold text-sm">Nhóm</span>
+                  <span className="font-semibold text-sm">{isEn ? 'Groups' : 'Nhóm'}</span>
                 </div>
                 {groups.length > 0 && (
                   <span className="text-xs px-2 py-0.5 rounded-full bg-gray-100 dark:bg-[#3a3b3c] text-gray-600 dark:text-gray-300 font-semibold">
@@ -620,7 +635,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({
                   <div className={`p-1.5 rounded-full ${activeFilter === 'posts' ? 'bg-[#1877f2] text-white' : 'bg-gray-200 dark:bg-[#3a3b3c] text-gray-700 dark:text-[#e4e6eb]'}`}>
                     <FileText className="w-4 h-4" />
                   </div>
-                  <span className="font-semibold text-sm">Bài viết</span>
+                  <span className="font-semibold text-sm">{isEn ? 'Posts' : 'Bài viết'}</span>
                 </div>
                 {posts.length > 0 && (
                   <span className="text-xs px-2 py-0.5 rounded-full bg-gray-100 dark:bg-[#3a3b3c] text-gray-600 dark:text-gray-300 font-semibold">
@@ -633,10 +648,10 @@ export const SearchPage: React.FC<SearchPageProps> = ({
             <div className="mt-3 border-t border-gray-100 dark:border-[#393a3b] pt-2">
               <div className="px-3 py-1.5 flex items-center gap-2 text-xs font-bold text-gray-500 dark:text-[#b0b3b8]">
                 <History className="w-3.5 h-3.5" />
-                Tìm kiếm gần đây
+                {isEn ? 'Recent searches' : 'Tìm kiếm gần đây'}
               </div>
               {history.length === 0 ? (
-                <p className="px-3 pb-2 text-xs text-gray-400">Chưa có lịch sử tìm kiếm</p>
+                <p className="px-3 pb-2 text-xs text-gray-400">{isEn ? 'No search history yet' : 'Chưa có lịch sử tìm kiếm'}</p>
               ) : (
                 history.map((item) => (
                   <div key={item} className="group flex items-center gap-2 px-3 py-1.5 hover:bg-gray-100 dark:hover:bg-[#3a3b3c] rounded-lg">
@@ -649,7 +664,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({
                     </button>
                     <button
                       onClick={() => removeHistoryItem(item)}
-                      aria-label={`Xóa ${item}`}
+                      aria-label={isEn ? `Remove ${item}` : `Xóa ${item}`}
                       className="opacity-0 group-hover:opacity-100 text-gray-400 hover:text-red-500"
                     >
                       <X className="w-3.5 h-3.5" />
@@ -666,16 +681,16 @@ export const SearchPage: React.FC<SearchPageProps> = ({
           {loading ? (
             <div className="flex flex-col items-center justify-center py-20 space-y-4">
               <Loader2 className="w-8 h-8 animate-spin text-[#1877f2]" />
-              <p className="text-gray-500 dark:text-[#b0b3b8] font-medium">Đang tìm kiếm...</p>
+              <p className="text-gray-500 dark:text-[#b0b3b8] font-medium">{isEn ? 'Searching...' : 'Đang tìm kiếm...'}</p>
             </div>
           ) : users.length === 0 && posts.length === 0 && groups.length === 0 && query ? (
             <div className="bg-white dark:bg-[#242526] rounded-xl shadow-sm border border-gray-200 dark:border-[#393a3b] p-10 flex flex-col items-center justify-center text-center">
               <div className="w-16 h-16 bg-gray-100 dark:bg-[#3a3b3c] rounded-full flex items-center justify-center mb-4">
                 <Search className="w-8 h-8 text-gray-400" />
               </div>
-              <h3 className="text-xl font-bold mb-2 text-gray-900 dark:text-[#e4e6eb]">Không tìm thấy kết quả nào</h3>
+              <h3 className="text-xl font-bold mb-2 text-gray-900 dark:text-[#e4e6eb]">{isEn ? 'No results found' : 'Không tìm thấy kết quả nào'}</h3>
               <p className="text-sm text-gray-500 dark:text-[#b0b3b8]">
-                Chúng tôi không tìm thấy kết quả nào cho "{query}". Hãy thử kiểm tra lỗi chính tả hoặc dùng các từ khóa khác.
+                {isEn ? `We couldn't find any results for "${query}". Check your spelling or try different keywords.` : `Chúng tôi không tìm thấy kết quả nào cho "${query}". Hãy thử kiểm tra lỗi chính tả hoặc dùng các từ khóa khác.`}
               </p>
             </div>
           ) : (
@@ -689,7 +704,7 @@ export const SearchPage: React.FC<SearchPageProps> = ({
                     <div>
                       <h3 className="font-bold text-base text-gray-900 dark:text-[#e4e6eb]">{query.trim()}</h3>
                       <p className="text-xs text-gray-500 dark:text-[#b0b3b8]">
-                        {posts.length > 0 ? `${posts.length} bài viết gắn thẻ này` : 'Chưa có bài viết nào gắn thẻ này'}
+                        {posts.length > 0 ? (isEn ? `${posts.length} posts with this tag` : `${posts.length} bài viết gắn thẻ này`) : (isEn ? 'No posts with this tag yet' : 'Chưa có bài viết nào gắn thẻ này')}
                       </p>
                     </div>
                   </div>
@@ -705,21 +720,21 @@ export const SearchPage: React.FC<SearchPageProps> = ({
               {activeFilter === 'users' && (
                 renderUsers() || (
                   <div className="bg-white dark:bg-[#242526] rounded-xl p-8 text-center text-gray-500 dark:text-[#b0b3b8]">
-                    Không có người dùng nào khớp với "{query}"
+                    {isEn ? `No people match "${query}"` : `Không có người dùng nào khớp với "${query}"`}
                   </div>
                 )
               )}
               {activeFilter === 'groups' && (
                 renderGroups() || (
                   <div className="bg-white dark:bg-[#242526] rounded-xl p-8 text-center text-gray-500 dark:text-[#b0b3b8]">
-                    Không có nhóm nào khớp với "{query}"
+                    {isEn ? `No groups match "${query}"` : `Không có nhóm nào khớp với "${query}"`}
                   </div>
                 )
               )}
               {activeFilter === 'posts' && (
                 renderPosts() || (
                   <div className="bg-white dark:bg-[#242526] rounded-xl p-8 text-center text-gray-500 dark:text-[#b0b3b8]">
-                    Không có bài viết nào khớp với "{query}"
+                    {isEn ? `No posts match "${query}"` : `Không có bài viết nào khớp với "${query}"`}
                   </div>
                 )
               )}

@@ -11,6 +11,7 @@ import { RegisterStep1Email } from '../components/common/login-modal/RegisterSte
 import { RegisterStep2Otp } from '../components/common/login-modal/RegisterStep2Otp';
 import { RegisterStep3Profile } from '../components/common/login-modal/RegisterStep3Profile';
 import { CheckCircle2, AlertCircle, ArrowLeft, Check } from 'lucide-react';
+import { useLanguage } from '../context/LanguageContext';
 
 interface AuthPageProps {
   onGoHome?: () => void;
@@ -18,6 +19,8 @@ interface AuthPageProps {
 
 export const AuthPage: React.FC<AuthPageProps> = ({ onGoHome }) => {
   const data = useAuthPageData(onGoHome);
+  const { language } = useLanguage();
+  const isEn = language === 'en';
 
   const isSubFlow = data.mfaRequired || data.isForgotPasswordMode;
 
@@ -61,8 +64,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onGoHome }) => {
 
               {/* Success Alert */}
               {data.successMessage && (
-                <div className="mb-4 p-3.5 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/60 text-emerald-700 dark:text-emerald-300 text-xs font-semibold rounded-xl flex items-start space-x-2.5 shadow-2xs">
-                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-500" />
+                <div className="mb-4 p-3.5 bg-[#1877f2]/10 border border-[#1877f2]/25 text-[#1877f2] dark:text-[#4599ff] text-xs font-semibold rounded-xl flex items-start space-x-2.5 shadow-2xs">
+                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
                   <span className="leading-relaxed">{data.successMessage}</span>
                 </div>
               )}
@@ -87,6 +90,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onGoHome }) => {
               <div className="min-h-[280px] flex flex-col justify-center transition-opacity duration-150">
                 {data.mfaRequired ? (
                   <MfaVerificationForm
+                    mfaType={data.mfaType}
+                    mfaToken={data.mfaToken}
                     otpCode={data.otpCode}
                     setOtpCode={data.setOtpCode}
                     loading={data.loading}
@@ -156,8 +161,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onGoHome }) => {
                       <div className="flex items-center justify-between">
                         {[
                           { step: 1, label: 'Email' },
-                          { step: 2, label: 'Mã OTP' },
-                          { step: 3, label: 'Thông tin' },
+                          { step: 2, label: isEn ? 'OTP' : 'Mã OTP' },
+                          { step: 3, label: isEn ? 'Details' : 'Thông tin' },
                         ].map((item, idx) => {
                           const isCompleted = data.registerStep > item.step;
                           const isCurrent = data.registerStep === item.step;
@@ -168,7 +173,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onGoHome }) => {
                                 <div
                                   className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold transition-all duration-200 ${
                                     isCompleted
-                                      ? 'bg-emerald-500 text-white shadow-xs'
+                                      ? 'bg-[#1877f2] text-white shadow-xs'
                                       : isCurrent
                                       ? 'bg-[#1877f2] text-white ring-4 ring-[#1877f2]/20 shadow-xs'
                                       : 'bg-gray-100 dark:bg-[#18191a] text-gray-400 dark:text-gray-500 border border-gray-200 dark:border-[#383a3d]'
@@ -197,7 +202,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onGoHome }) => {
                                 <div
                                   className={`flex-1 h-0.5 mx-2 rounded-full transition-all duration-300 ${
                                     data.registerStep > item.step
-                                      ? 'bg-emerald-500'
+                                      ? 'bg-[#1877f2]'
                                       : 'bg-gray-200 dark:bg-[#383a3d]'
                                   }`}
                                 />

@@ -209,7 +209,7 @@ export const PostReactionsModal: React.FC<PostReactionsModalProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bg-white dark:bg-[#242526] border border-gray-200 dark:border-[#393a3b] rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden flex flex-col max-h-[85vh] cursor-default transition-all"
+        className="bg-white dark:bg-[#242526] border border-gray-200 dark:border-[#393a3b] rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden flex flex-col h-[600px] max-h-[85vh] cursor-default"
       >
         {/* Header & Tabs */}
         <div className="border-b border-gray-200 dark:border-[#393a3b] bg-white dark:bg-[#242526] shrink-0">

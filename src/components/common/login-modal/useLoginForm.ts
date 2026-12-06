@@ -17,6 +17,7 @@ export const useLoginForm = () => {
   // 2FA MFA states
   const [mfaRequired, setMfaRequired] = useState(false);
   const [mfaToken, setMfaToken] = useState('');
+  const [mfaType, setMfaType] = useState('TOTP');
   const [mfaOtp, setMfaOtp] = useState('');
   const [mfaLoading, setMfaLoading] = useState(false);
 
@@ -225,6 +226,7 @@ export const useLoginForm = () => {
       if (res.mfaRequired && res.mfaToken) {
         setMfaRequired(true);
         setMfaToken(res.mfaToken);
+        setMfaType(res.mfaType || 'TOTP');
       } else if (!res.success) {
         setError((res as any).message || 'Đăng nhập thất bại. Email hoặc mật khẩu chưa đúng!');
       } else {
@@ -247,6 +249,7 @@ export const useLoginForm = () => {
       if (res.mfaRequired && res.mfaToken) {
         setMfaRequired(true);
         setMfaToken(res.mfaToken);
+        setMfaType(res.mfaType || 'TOTP');
       } else if (!res.success) {
         setError((res as any).message || 'Đăng nhập thất bại. Email hoặc mật khẩu chưa đúng!');
       } else {
@@ -272,7 +275,11 @@ export const useLoginForm = () => {
         setMfaToken('');
         setMfaOtp('');
       } else {
-        setError('Mã OTP không chính xác hoặc đã hết hạn. Vui lòng kiểm tra lại Google Authenticator!');
+        setError(
+          mfaType === 'EMAIL'
+            ? 'Mã xác thực không chính xác hoặc đã hết hạn. Vui lòng kiểm tra email hoặc gửi lại mã mới.'
+            : 'Mã xác thực không chính xác hoặc đã hết hạn. Vui lòng kiểm tra lại ứng dụng Authenticator.'
+        );
       }
     } catch (err: any) {
       setError('Xác thực 2FA thất bại: ' + (err.message || 'Mã OTP không đúng'));
@@ -338,6 +345,8 @@ export const useLoginForm = () => {
     error,
     successMsg,
     mfaRequired,
+    mfaToken,
+    mfaType,
     mfaOtp,
     setMfaOtp,
     mfaLoading,

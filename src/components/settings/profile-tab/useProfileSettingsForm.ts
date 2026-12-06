@@ -1,12 +1,15 @@
 import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../../../context/AuthContext';
 import { useToast } from '../../../context/ToastContext';
+import { useLanguage } from '../../../context/LanguageContext';
 import { userService } from '../../../services/api';
-import { mediaService } from '../../../services/mediaService';
+import { mediaService, preloadImage } from '../../../services/mediaService';
 
 export const useProfileSettingsForm = () => {
   const { user, refreshUserProfile, updateUser } = useAuth();
   const toast = useToast();
+  const { language } = useLanguage();
+  const isEn = language === 'en';
 
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
@@ -90,14 +93,13 @@ export const useProfileSettingsForm = () => {
     if (e.target) e.target.value = '';
   };
 
-  const handleCropComplete = async (croppedFile: File) => {
-    if (cropMode === 'avatar') {
-      await performAvatarUpload(croppedFile);
-    } else if (cropMode === 'cover') {
-      await performCoverUpload(croppedFile);
-    }
+  // Đóng cropper ngay; ảnh được tải lên ở nền
+  const handleCropComplete = (croppedFile: File) => {
+    const mode = cropMode;
     setSelectedCropFile(null);
     setCropMode(null);
+    if (mode === 'avatar') void performAvatarUpload(croppedFile);
+    else if (mode === 'cover') void performCoverUpload(croppedFile);
   };
 
   const handleCropClose = () => {
@@ -106,10 +108,14 @@ export const useProfileSettingsForm = () => {
   };
 
   const performAvatarUpload = async (file: File) => {
+    const previewUrl = URL.createObjectURL(file);
+    const prevAvatar = avatarUrl;
+    setAvatarUrl(previewUrl);
     setUploadingAvatar(true);
     try {
       const media = await mediaService.uploadMedia(file, 'avatars');
       if (media && media.fileUrl) {
+        await preloadImage(media.fileUrl);
         setAvatarUrl(media.fileUrl);
         try {
           await userService.updateAvatar(media.fileUrl);
@@ -117,37 +123,54 @@ export const useProfileSettingsForm = () => {
           refreshUserProfile?.();
           window.dispatchEvent(new CustomEvent('user_avatar_changed', { detail: { avatarUrl: media.fileUrl } }));
         } catch {}
-        toast.showSuccess('Đã cập nhật ảnh đại diện thành công!');
+        toast.showSuccess((isEn ? 'Profile picture updated!' : 'Đã cập nhật ảnh đại diện thành công!'));
+      } else {
+        setAvatarUrl(prevAvatar);
       }
     } catch (err: any) {
-      toast.showError('Không thể tải ảnh đại diện lên: ' + (err.response?.data?.message || err.message));
+      setAvatarUrl(prevAvatar);
+      toast.showError((isEn ? 'Could not upload profile picture: ' : 'Không thể tải ảnh đại diện lên: ') + (err.response?.data?.message || err.message));
     } finally {
       setUploadingAvatar(false);
+      URL.revokeObjectURL(previewUrl);
     }
   };
 
   const performCoverUpload = async (file: File) => {
+    const previewUrl = URL.createObjectURL(file);
+    const prevCover = coverUrl;
+    setCoverUrl(previewUrl);
+    setCoverError(false);
     setUploadingCover(true);
     try {
       const media = await mediaService.uploadMedia(file, 'covers');
       if (media && media.fileUrl) {
+        await preloadImage(media.fileUrl);
         setCoverUrl(media.fileUrl);
         setCoverError(false);
         try {
           await userService.updateCover(media.fileUrl);
           refreshUserProfile?.();
         } catch {}
-        toast.showSuccess('Đã cập nhật ảnh bìa thành công!');
+        toast.showSuccess((isEn ? 'Cover photo updated!' : 'Đã cập nhật ảnh bìa thành công!'));
+      } else {
+        setCoverUrl(prevCover);
       }
     } catch (err: any) {
-      toast.showError('Không thể tải ảnh bìa lên: ' + (err.response?.data?.message || err.message));
+      setCoverUrl(prevCover);
+      toast.showError((isEn ? 'Could not upload cover photo: ' : 'Không thể tải ảnh bìa lên: ') + (err.response?.data?.message || err.message));
     } finally {
       setUploadingCover(false);
+      URL.revokeObjectURL(previewUrl);
     }
   };
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (uploadingAvatar || uploadingCover) {
+      toast.showInfo((isEn ? 'Your image is still uploading. Please wait a moment, then save.' : 'Ảnh đang được tải lên, vui lòng đợi trong giây lát rồi lưu.'));
+      return;
+    }
     setSavingProfile(true);
     setProfileSuccess(null);
     setProfileError(null);
@@ -183,7 +206,7 @@ export const useProfileSettingsForm = () => {
       refreshUserProfile?.();
 
       setProfileSuccess('Đã cập nhật thông tin hồ sơ cá nhân thành công!');
-      toast.showSuccess('Cập nhật hồ sơ thành công!');
+      toast.showSuccess((isEn ? 'Profile updated!' : 'Cập nhật hồ sơ thành công!'));
       setTimeout(() => setProfileSuccess(null), 4000);
     } catch (err: any) {
       const msg = err.response?.data?.message || 'Không thể lưu hồ sơ. Vui lòng kiểm tra lại thông tin.';

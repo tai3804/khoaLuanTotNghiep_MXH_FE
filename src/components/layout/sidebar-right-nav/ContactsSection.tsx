@@ -2,6 +2,7 @@ import React from 'react';
 import { Search, MoreHorizontal, UserX } from 'lucide-react';
 import { ChatUser } from '../../../components/chat/chat-box';
 import { UserAvatar } from '../../common/UserAvatar';
+import { useLanguage } from '../../../context/LanguageContext';
 
 interface ContactsSectionProps {
   t: (key: string) => string;
@@ -24,21 +25,23 @@ export const ContactsSection: React.FC<ContactsSectionProps> = ({
   filteredContacts,
   onSelectChatUser,
 }) => {
+  const { language } = useLanguage();
+  const isEn = language === 'en';
   return (
     <div>
       <div className="flex items-center justify-between mb-1.5 px-1">
         <h3 className="text-gray-500 dark:text-[#b0b3b8] font-bold text-sm">
-          {t('contacts') || 'Người liên hệ'}
+          {t('contacts') || (isEn ? 'Contacts' : 'Người liên hệ')}
         </h3>
         <div className="flex items-center space-x-1 text-gray-500 dark:text-[#b0b3b8]">
           <button
             onClick={() => setShowSearchInput((prev) => !prev)}
             className="hover:bg-gray-200 dark:hover:bg-[#3a3b3c] p-1.5 rounded-full transition cursor-pointer"
-            title="Tìm người liên hệ"
+            title={isEn ? 'Search contacts' : 'Tìm người liên hệ'}
           >
             <Search className="w-4 h-4" />
           </button>
-          <button className="hover:bg-gray-200 dark:hover:bg-[#3a3b3c] p-1.5 rounded-full transition cursor-pointer" title="Tùy chọn">
+          <button className="hover:bg-gray-200 dark:hover:bg-[#3a3b3c] p-1.5 rounded-full transition cursor-pointer" title={isEn ? 'Options' : 'Tùy chọn'}>
             <MoreHorizontal className="w-4 h-4" />
           </button>
         </div>
@@ -51,20 +54,20 @@ export const ContactsSection: React.FC<ContactsSectionProps> = ({
             type="text"
             value={contactSearch}
             onChange={(e) => setContactSearch(e.target.value)}
-            placeholder="Tìm bạn bè..."
+            placeholder={isEn ? 'Search friends...' : 'Tìm bạn bè...'}
             className="w-full bg-white dark:bg-[#3a3b3c] text-gray-900 dark:text-[#e4e6eb] placeholder-gray-400 dark:placeholder-[#b0b3b8] text-xs px-3 py-1.5 rounded-full border border-gray-200 dark:border-transparent focus:outline-none focus:ring-1 focus:ring-[#2d88ff]"
           />
         </div>
       )}
 
       {loading ? (
-        <div className="text-center py-6 text-xs text-gray-400">Đang tải danh sách bạn bè...</div>
+        <div className="text-center py-6 text-xs text-gray-400">{isEn ? 'Loading friends...' : 'Đang tải danh sách bạn bè...'}</div>
       ) : filteredContacts.length === 0 ? (
         <div className="p-4 bg-white dark:bg-[#242526] rounded-2xl border border-gray-200 dark:border-[#393a3b] text-center space-y-1.5">
           <UserX className="w-8 h-8 text-gray-300 dark:text-gray-600 mx-auto" />
-          <p className="text-xs text-gray-700 dark:text-[#e4e6eb] font-semibold">Chưa có người liên hệ</p>
+          <p className="text-xs text-gray-700 dark:text-[#e4e6eb] font-semibold">{isEn ? 'No contacts yet' : 'Chưa có người liên hệ'}</p>
           <p className="text-[11px] text-gray-400 dark:text-[#b0b3b8]">
-            Khi bạn kết bạn với người dùng khác trong hệ thống, họ sẽ xuất hiện tại đây.
+            {isEn ? 'When you become friends with other users, they will appear here.' : 'Khi bạn kết bạn với người dùng khác trong hệ thống, họ sẽ xuất hiện tại đây.'}
           </p>
         </div>
       ) : (

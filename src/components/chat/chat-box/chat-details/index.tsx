@@ -19,6 +19,8 @@ export interface ChatDetailsModalProps {
   conversationId?: string | null;
   memberCount?: number;
   onNavigateProfile?: (userId?: string) => void;
+  /** Tab mở sẵn mỗi khi hộp được mở (vd: 'CUSTOMIZE' khi chọn "Tùy chỉnh đoạn chat") */
+  initialTab?: ChatDetailsTab;
 }
 
 export const ChatDetailsModal: React.FC<ChatDetailsModalProps> = ({
@@ -29,6 +31,7 @@ export const ChatDetailsModal: React.FC<ChatDetailsModalProps> = ({
   conversationId,
   memberCount,
   onNavigateProfile,
+  initialTab,
 }) => {
   const prefId = chatPrefId(friend);
   const [muted, setMuted] = useChatPref('muted', prefId, '0');
@@ -61,6 +64,10 @@ export const ChatDetailsModal: React.FC<ChatDetailsModalProps> = ({
     totalFilesCount,
     totalLinksCount,
   } = useChatDetailsData({ messages, conversationId });
+
+  useEffect(() => {
+    if (isOpen && initialTab) setActiveTab(initialTab);
+  }, [isOpen, initialTab, setActiveTab]);
 
   if (!isOpen) return null;
 

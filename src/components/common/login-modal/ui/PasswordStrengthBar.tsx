@@ -1,10 +1,13 @@
 import React, { useMemo } from 'react';
+import { useLanguage } from '../../../../context/LanguageContext';
 
 export interface PasswordStrengthBarProps {
   password: string;
 }
 
 export const PasswordStrengthBar: React.FC<PasswordStrengthBarProps> = ({ password }) => {
+  const { language } = useLanguage();
+  const isEn = language === 'en';
   const strength = useMemo(() => {
     if (!password) return { score: 0, text: '', color: '' };
     let score = 0;
@@ -13,10 +16,10 @@ export const PasswordStrengthBar: React.FC<PasswordStrengthBarProps> = ({ passwo
     if (/[0-9]/.test(password)) score++;
     if (/[^A-Za-z0-9]/.test(password)) score++;
 
-    if (score <= 1) return { score: 1, text: 'Yếu', color: 'bg-red-500' };
-    if (score <= 3) return { score: 2, text: 'Khá an toàn', color: 'bg-amber-500' };
-    return { score: 3, text: 'Rất mạnh', color: 'bg-emerald-500' };
-  }, [password]);
+    if (score <= 1) return { score: 1, text: isEn ? 'Weak' : 'Yếu', color: 'bg-red-500' };
+    if (score <= 3) return { score: 2, text: isEn ? 'Fair' : 'Khá an toàn', color: 'bg-[#1877f2]/60' };
+    return { score: 3, text: isEn ? 'Strong' : 'Rất mạnh', color: 'bg-[#1877f2]' };
+  }, [password, isEn]);
 
   if (!password) return null;
 
@@ -41,20 +44,18 @@ export const PasswordStrengthBar: React.FC<PasswordStrengthBarProps> = ({ passwo
       </div>
       <div className="flex items-center justify-between text-[11px] text-gray-400 dark:text-[#b0b3b8]">
         <span>
-          Độ mạnh:{' '}
+          {isEn ? 'Strength:' : 'Độ mạnh:'}{' '}
           <strong
             className={
-              strength.score === 3
-                ? 'text-emerald-500'
-                : strength.score === 2
-                ? 'text-amber-500'
-                : 'text-red-500'
+              strength.score === 1
+                ? 'text-red-500'
+                : 'text-gray-700 dark:text-[#e4e6eb]'
             }
           >
             {strength.text}
           </strong>
         </span>
-        <span>Nên có chữ hoa, số & ký tự đặc biệt</span>
+        <span>{isEn ? 'Use uppercase letters, numbers & symbols' : 'Nên có chữ hoa, số & ký tự đặc biệt'}</span>
       </div>
     </div>
   );

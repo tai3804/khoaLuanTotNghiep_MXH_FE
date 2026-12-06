@@ -61,6 +61,8 @@ export interface ReputationHistoryPage {
 
 export const authorProfileCache: Record<string, { name: string; avatar: string }> = {};
 export const myFriendIdsMemoryCache = new Set<string>();
+/** Người vừa được chấp nhận kết bạn nhưng server chưa trả lời xong: giao diện coi là bạn bè ngay (lạc quan). */
+export const optimisticFriendIds = new Set<string>();
 export let cachedFriendsList: any[] = [];
 export let cachedPendingRequests: any[] = [];
 export let cachedSuggestedFriends: any[] = [];
@@ -745,9 +747,21 @@ export const userService = {
   },
 
   acceptFriendRequest: async (requestId: string) => {
-    const res = await api.post(`/users/connections/friend-requests/${requestId}/accept`);
-    clearFriendsCache();
-    return res.data;
+    // Hiện "Bạn bè" ngay cho trang cá nhân đang mở/sắp mở, không đợi server (server còn đồng bộ bộ đếm, có thể mất vài giây)
+    const key = String(requestId).toLowerCase();
+    optimisticFriendIds.add(key);
+    window.dispatchEvent(new CustomEvent('friend_status_updated'));
+    try {
+      const res = await api.post(`/users/connections/friend-requests/${requestId}/accept`);
+      clearFriendsCache();
+      // Giữ trạng thái lạc quan thêm vài giây để các nơi kịp tải lại dữ liệu thật, tránh nháy về "Thêm bạn bè"
+      setTimeout(() => optimisticFriendIds.delete(key), 5000);
+      return res.data;
+    } catch (err) {
+      optimisticFriendIds.delete(key);
+      window.dispatchEvent(new CustomEvent('friend_status_updated'));
+      throw err;
+    }
   },
 
   rejectFriendRequest: async (requestId: string) => {

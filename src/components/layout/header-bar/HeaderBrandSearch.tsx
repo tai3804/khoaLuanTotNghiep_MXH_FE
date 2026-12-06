@@ -1,8 +1,7 @@
-import React, { RefObject } from 'react';
-import { Search, Users } from 'lucide-react';
+import React, { RefObject, useState } from 'react';
+import { Search, History, Hash, X } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { Logo } from '../../common/Logo';
-import { TimeAgo } from '../../common/TimeAgo';
 
 interface HeaderBrandSearchProps {
   searchRef: RefObject<HTMLDivElement | null>;
@@ -10,8 +9,9 @@ interface HeaderBrandSearchProps {
   setSearchQuery: (query: string) => void;
   showSearchResults: boolean;
   setShowSearchResults: (show: boolean) => void;
-  searching: boolean;
-  searchResults: { users: any[]; posts: any[]; groups?: any[] };
+  searching?: boolean;
+  /** Dữ liệu dùng để tạo gợi ý (tên người, tên nhóm khớp với chữ đang gõ) */
+  searchResults: { users: any[]; posts?: any[]; groups?: any[] };
   language: string;
   t: (key: string) => string;
   onNavClick: (tab: string) => void;
@@ -19,28 +19,76 @@ interface HeaderBrandSearchProps {
   onTabChange?: (tab: string) => void;
 }
 
+const personName = (u: any, fallback: string) =>
+  [u.lastName, u.middleName, u.firstName].filter(Boolean).join(' ').trim() || u.fullName || u.username || fallback;
+
 export const HeaderBrandSearch: React.FC<HeaderBrandSearchProps> = ({
   searchRef,
   searchQuery,
   setSearchQuery,
   showSearchResults,
   setShowSearchResults,
-  searching,
   searchResults,
   language,
   t,
   onNavClick,
-  onNavigateProfile,
-  onTabChange,
 }) => {
   const navigate = useNavigate();
+  const isEn = language === 'en';
 
-  const handleSearchSubmit = () => {
-    if (searchQuery.trim()) {
-      setShowSearchResults(false);
-      navigate(`/search?q=${encodeURIComponent(searchQuery.trim())}`);
+  // Lịch sử tìm kiếm dùng chung với trang kết quả (SearchPage ghi vào cùng khóa 'search_history')
+  const readHistory = (): string[] => {
+    try {
+      const raw = JSON.parse(localStorage.getItem('search_history') || '[]');
+      return Array.isArray(raw) ? raw.filter((x) => typeof x === 'string') : [];
+    } catch {
+      return [];
     }
   };
+  const [history, setHistory] = useState<string[]>(readHistory);
+
+  const removeHistoryItem = (keyword: string) => {
+    const next = readHistory().filter((item) => item !== keyword);
+    localStorage.setItem('search_history', JSON.stringify(next));
+    setHistory(next);
+  };
+
+  const clearHistory = () => {
+    localStorage.setItem('search_history', '[]');
+    setHistory([]);
+  };
+
+  const goSearch = (keyword: string) => {
+    const k = keyword.trim();
+    if (!k) return;
+    setSearchQuery(k);
+    setShowSearchResults(false);
+    navigate(`/search?q=${encodeURIComponent(k)}`);
+  };
+
+  const typed = searchQuery.trim();
+  const typedLower = typed.toLocaleLowerCase();
+
+  // Gợi ý 1: các lần tìm trước có chứa chuỗi đang gõ
+  const historyHits = typed
+    ? history.filter((h) => h.toLocaleLowerCase().includes(typedLower) && h.toLocaleLowerCase() !== typedLower).slice(0, 4)
+    : [];
+
+  // Gợi ý 2: tên người và nhóm khớp với chuỗi đang gõ (chỉ là chữ gợi ý, bấm vào mới tìm)
+  const taken = new Set([typedLower, ...historyHits.map((h) => h.toLocaleLowerCase())]);
+  const nameHits: { text: string; kind: 'person' | 'group' }[] = [];
+  const pushName = (text: string, kind: 'person' | 'group') => {
+    const key = text.toLocaleLowerCase();
+    if (!text || taken.has(key)) return;
+    taken.add(key);
+    nameHits.push({ text, kind });
+  };
+  if (typed) {
+    (searchResults.users || []).slice(0, 5).forEach((u) => pushName(personName(u, ''), 'person'));
+    (searchResults.groups || []).slice(0, 3).forEach((g) => pushName(String(g.name || '').trim(), 'group'));
+  }
+
+  const handleSearchSubmit = () => goSearch(searchQuery);
 
   return (
     <div className="flex items-center space-x-2 sm:space-x-3 shrink-0">
@@ -51,145 +99,108 @@ export const HeaderBrandSearch: React.FC<HeaderBrandSearchProps> = ({
         <input
           type="text"
           value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          onFocus={() => searchQuery.trim() && setShowSearchResults(true)}
+          onChange={(e) => {
+            setSearchQuery(e.target.value);
+            setShowSearchResults(true);
+          }}
+          onFocus={() => {
+            setHistory(readHistory());
+            setShowSearchResults(true);
+          }}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
               e.preventDefault();
               handleSearchSubmit();
             }
+            if (e.key === 'Escape') setShowSearchResults(false);
           }}
           placeholder={t('nav.search') || 'Tìm kiếm...'}
           className="w-20 xs:w-28 sm:w-36 md:w-36 lg:w-56 xl:w-60 pl-8 sm:pl-9 pr-3 py-1.5 sm:py-2 text-xs sm:text-sm bg-gray-100 dark:bg-[#3a3b3c] text-gray-900 dark:text-[#e4e6eb] placeholder-gray-500 dark:placeholder-[#b0b3b8] rounded-full focus:outline-none focus:ring-1 focus:ring-[#2d88ff] focus:w-36 sm:focus:w-44 md:focus:w-48 lg:focus:w-64 transition-all duration-200"
         />
 
-        {/* Search Dropdown Popover */}
+        {/* Khung gợi ý tìm kiếm (không hiện kết quả; kết quả đầy đủ nằm ở trang /search) */}
         {showSearchResults && (
-          <div className="absolute top-12 left-0 w-72 sm:w-80 md:w-96 max-w-[calc(100vw-2rem)] bg-white dark:bg-[#242526] border border-gray-200 dark:border-[#393a3b] rounded-2xl shadow-xl z-50 overflow-hidden max-h-96 overflow-y-auto">
-            <div className="p-3 border-b border-gray-100 dark:border-[#393a3b] flex items-center justify-between">
-              <span className="text-xs font-bold text-gray-500 dark:text-[#b0b3b8] uppercase tracking-wider">{t('search.results')}</span>
-              <button
-                onClick={() => setShowSearchResults(false)}
-                className="text-xs font-semibold text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 cursor-pointer"
-              >
-                {t('search.close')}
-              </button>
-            </div>
-
-            {searching ? (
-              <div className="py-6 text-center text-xs text-gray-400 dark:text-[#b0b3b8] flex items-center justify-center space-x-2">
-                <div className="w-4 h-4 border-2 border-[#1877f2] border-t-transparent rounded-full animate-spin" />
-                <span>{t('search.searching')}</span>
-              </div>
-            ) : searchResults.users.length === 0 && searchResults.posts.length === 0 && (!searchResults.groups || searchResults.groups.length === 0) ? (
-              <div className="py-6 text-center text-xs text-gray-400 dark:text-[#b0b3b8]">{t('search.noResults')}</div>
-            ) : (
-              <div className="divide-y divide-gray-100 dark:divide-[#393a3b]">
-                {/* Users results */}
-                {searchResults.users.length > 0 && (
-                  <div className="p-2 space-y-1">
-                    <div className="px-2 text-[11px] font-bold text-[#1877f2] dark:text-[#2d88ff]">{t('search.people')}</div>
-                    {searchResults.users.map((u: any) => {
-                      const uid = String(u.userId || u.id);
-                      const name = [u.lastName, u.middleName, u.firstName].filter(Boolean).join(' ').trim() || u.fullName || u.username || (language === 'en' ? 'User' : 'Người dùng');
-                      const avatar = u.avatarUrl || u.avatar || '/default-avatar.png';
-
-                      return (
-                        <div
-                          key={uid}
-                          onClick={() => {
-                            setShowSearchResults(false);
-                            if (onNavigateProfile) onNavigateProfile(uid);
-                          }}
-                          className="flex items-center space-x-3 p-2 hover:bg-gray-100 dark:hover:bg-[#3a3b3c] rounded-xl cursor-pointer transition"
-                        >
-                          <img src={avatar} alt={name} className="w-9 h-9 rounded-full object-cover shrink-0" onError={(e) => { (e.target as HTMLImageElement).src = '/default-avatar.png'; }} />
-                          <div className="min-w-0 flex-1">
-                            <p className="text-xs font-bold text-gray-900 dark:text-[#e4e6eb] truncate">{name}</p>
-                            <p className="text-[11px] text-gray-500 dark:text-[#b0b3b8] truncate">@{u.username || 'user'}</p>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-
-                {/* Groups results */}
-                {searchResults.groups && searchResults.groups.length > 0 && (
-                  <div className="p-2 space-y-1">
-                    <div className="px-2 text-[11px] font-bold text-[#1877f2] dark:text-[#2d88ff]">
-                      {language === 'en' ? 'Groups' : 'Nhóm'}
-                    </div>
-                    {searchResults.groups.map((g: any) => {
-                      const cover = typeof g.coverUrl === 'string' && g.coverUrl.trim() && !g.coverUrl.includes('images.unsplash.com/photo-1522071820081')
-                        ? g.coverUrl.trim()
-                        : (typeof g.coverPhoto === 'string' && g.coverPhoto.trim() && !g.coverPhoto.includes('images.unsplash.com/photo-1522071820081') ? g.coverPhoto.trim() : undefined);
-                      return (
-                        <div
-                          key={g.id}
-                          onClick={() => {
-                            setShowSearchResults(false);
-                            navigate(`/groups/${g.id}`);
-                          }}
-                          className="flex items-center space-x-3 p-2 hover:bg-gray-100 dark:hover:bg-[#3a3b3c] rounded-xl cursor-pointer transition"
-                        >
-                          <div className="w-9 h-9 rounded-lg overflow-hidden bg-gray-100 dark:bg-[#3a3b3c] flex items-center justify-center shrink-0 border border-gray-200/80 dark:border-[#393a3b]">
-                            {cover ? (
-                              <img
-                                src={cover}
-                                alt={g.name}
-                                className="w-full h-full object-cover"
-                              />
-                            ) : (
-                              <Users className="w-4 h-4 text-gray-500 dark:text-gray-400" />
-                            )}
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <p className="text-xs font-bold text-gray-900 dark:text-[#e4e6eb] truncate">{g.name}</p>
-                            <p className="text-[11px] text-gray-500 dark:text-[#b0b3b8] truncate">
-                              {g.privacy === 'PRIVATE' ? (language === 'en' ? 'Private group' : 'Nhóm riêng tư') : (language === 'en' ? 'Public group' : 'Nhóm công khai')} • {g.memberCount || 1} {language === 'en' ? 'members' : 'thành viên'}
-                            </p>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-
-                {/* Posts results */}
-                {searchResults.posts.length > 0 && (
-                  <div className="p-2 space-y-1">
-                    <div className="px-2 text-[11px] font-bold text-[#1877f2] dark:text-[#2d88ff]">{t('search.posts')}</div>
-                    {searchResults.posts.map((p: any) => (
-                      <div
-                        key={p.id}
-                        onClick={() => {
-                          setShowSearchResults(false);
-                          if (onTabChange) onTabChange('home');
-                        }}
-                        className="p-2 hover:bg-gray-100 dark:hover:bg-[#3a3b3c] rounded-xl cursor-pointer transition"
+          <div className="absolute top-12 left-0 w-72 sm:w-80 md:w-96 max-w-[calc(100vw-2rem)] bg-white dark:bg-[#242526] border border-gray-200 dark:border-[#393a3b] rounded-2xl shadow-xl z-50 overflow-hidden max-h-96 overflow-y-auto py-1.5">
+            {!typed ? (
+              <>
+                <div className="px-3 pt-1 pb-1 flex items-center justify-between">
+                  <span className="flex items-center gap-1.5 text-xs font-bold text-gray-500 dark:text-[#b0b3b8]">
+                    <History className="w-3.5 h-3.5" />
+                    {isEn ? 'Recent searches' : 'Tìm kiếm gần đây'}
+                  </span>
+                  {history.length > 0 && (
+                    <button onClick={clearHistory} className="text-xs font-semibold text-[#1877f2] dark:text-[#2d88ff] hover:underline cursor-pointer">
+                      {isEn ? 'Clear all' : 'Xóa tất cả'}
+                    </button>
+                  )}
+                </div>
+                {history.length === 0 ? (
+                  <p className="px-3 py-5 text-center text-xs text-gray-400 dark:text-[#b0b3b8]">
+                    {isEn ? 'No search history yet. Type to get suggestions.' : 'Chưa có lịch sử tìm kiếm. Hãy nhập để nhận gợi ý.'}
+                  </p>
+                ) : (
+                  history.slice(0, 8).map((item) => (
+                    <div key={item} className="group flex items-center gap-2 px-2 mx-1 hover:bg-gray-100 dark:hover:bg-[#3a3b3c] rounded-lg">
+                      <button onClick={() => goSearch(item)} className="flex min-w-0 flex-1 items-center gap-3 py-2 text-left cursor-pointer">
+                        <span className="w-8 h-8 rounded-full bg-gray-100 dark:bg-[#3a3b3c] group-hover:bg-white dark:group-hover:bg-[#4e4f50] flex items-center justify-center shrink-0 text-gray-500">
+                          {item.startsWith('#') ? <Hash className="w-4 h-4 text-blue-500" /> : <History className="w-4 h-4" />}
+                        </span>
+                        <span className="truncate text-sm text-gray-800 dark:text-[#e4e6eb]">{item}</span>
+                      </button>
+                      <button
+                        onClick={() => removeHistoryItem(item)}
+                        aria-label={isEn ? `Remove ${item}` : `Xóa ${item}`}
+                        className="p-1 rounded-full text-gray-400 hover:text-red-500 hover:bg-gray-200 dark:hover:bg-[#4e4f50] cursor-pointer"
                       >
-                        <p className="text-xs font-medium text-gray-800 dark:text-[#e4e6eb] line-clamp-2">{p.content}</p>
-                        <p className="text-[10px] text-gray-400 dark:text-[#b0b3b8] mt-1">{p.authorName || (language === 'en' ? 'Member' : 'Thành viên')} • <TimeAgo iso={p.createdAtRaw} fallback={p.createdAt} /></p>
-                      </div>
-                    ))}
-                  </div>
-                )}
-                
-                {/* Full Search Link */}
-                {searchQuery.trim() && (
-                  <div 
-                    className="p-3 hover:bg-gray-50 dark:hover:bg-[#3a3b3c] cursor-pointer transition flex items-center space-x-3"
-                    onClick={handleSearchSubmit}
-                  >
-                    <div className="w-9 h-9 rounded-full bg-[#1877f2] flex items-center justify-center text-white shrink-0">
-                      <Search className="w-4 h-4" />
+                        <X className="w-3.5 h-3.5" />
+                      </button>
                     </div>
-                    <span className="text-sm font-semibold text-[#1877f2] dark:text-[#2d88ff]">
-                      Tìm kiếm kết quả cho "{searchQuery}"
-                    </span>
-                  </div>
+                  ))
                 )}
+              </>
+            ) : (
+              <div className="mx-1 space-y-0.5">
+                {/* Tìm đúng chữ đang gõ */}
+                <button
+                  onClick={handleSearchSubmit}
+                  className="w-full flex items-center gap-3 px-2 py-2 hover:bg-gray-100 dark:hover:bg-[#3a3b3c] rounded-lg text-left cursor-pointer"
+                >
+                  <span className="w-8 h-8 rounded-full bg-[#1877f2] flex items-center justify-center shrink-0 text-white">
+                    <Search className="w-4 h-4" />
+                  </span>
+                  <span className="truncate text-sm font-semibold text-[#1877f2] dark:text-[#2d88ff]">
+                    {isEn ? `Search for "${typed}"` : `Tìm kiếm "${typed}"`}
+                  </span>
+                </button>
+
+                {historyHits.map((item) => (
+                  <button
+                    key={`h-${item}`}
+                    onClick={() => goSearch(item)}
+                    className="w-full flex items-center gap-3 px-2 py-2 hover:bg-gray-100 dark:hover:bg-[#3a3b3c] rounded-lg text-left cursor-pointer"
+                  >
+                    <span className="w-8 h-8 rounded-full bg-gray-100 dark:bg-[#3a3b3c] flex items-center justify-center shrink-0 text-gray-500">
+                      <History className="w-4 h-4" />
+                    </span>
+                    <span className="truncate text-sm text-gray-800 dark:text-[#e4e6eb]">{item}</span>
+                  </button>
+                ))}
+
+                {nameHits.map((hit) => (
+                  <button
+                    key={`${hit.kind}-${hit.text}`}
+                    onClick={() => goSearch(hit.text)}
+                    className="w-full flex items-center gap-3 px-2 py-2 hover:bg-gray-100 dark:hover:bg-[#3a3b3c] rounded-lg text-left cursor-pointer"
+                  >
+                    <span className="w-8 h-8 rounded-full bg-gray-100 dark:bg-[#3a3b3c] flex items-center justify-center shrink-0 text-gray-500">
+                      <Search className="w-4 h-4" />
+                    </span>
+                    <span className="min-w-0 flex-1 truncate text-sm text-gray-800 dark:text-[#e4e6eb]">{hit.text}</span>
+                    <span className="shrink-0 text-[10px] font-semibold text-gray-400 dark:text-[#b0b3b8]">
+                      {hit.kind === 'person' ? (isEn ? 'Person' : 'Người') : isEn ? 'Group' : 'Nhóm'}
+                    </span>
+                  </button>
+                ))}
               </div>
             )}
           </div>

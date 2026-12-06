@@ -21,7 +21,10 @@ interface ChatBoxMessagesListProps {
   onEditMessage: (messageId: string, newContent: string) => Promise<void>;
   onRecallMessage: (messageId: string) => Promise<void>;
   onDeleteForMe: (messageId: string) => Promise<void>;
+  onForward?: (msg: Message) => void;
   scrollToBottom?: (behavior?: 'auto' | 'smooth') => void;
+  /** Lớp phủ trên danh sách (vd: khung tìm tin nhắn) */
+  overlay?: React.ReactNode;
 }
 
 export const ChatBoxMessagesList: React.FC<ChatBoxMessagesListProps> = ({
@@ -39,7 +42,9 @@ export const ChatBoxMessagesList: React.FC<ChatBoxMessagesListProps> = ({
   onEditMessage,
   onRecallMessage,
   onDeleteForMe,
+  onForward,
   scrollToBottom,
+  overlay,
 }) => {
   const { t } = useLanguage();
   const [showScrollDown, setShowScrollDown] = useState(false);
@@ -164,6 +169,7 @@ export const ChatBoxMessagesList: React.FC<ChatBoxMessagesListProps> = ({
                   onEdit={onEditMessage}
                   onRecall={onRecallMessage}
                   onDeleteForMe={onDeleteForMe}
+                  onForward={onForward}
                   onMediaLoad={handleMediaLoad}
                 />
               </React.Fragment>
@@ -189,6 +195,7 @@ export const ChatBoxMessagesList: React.FC<ChatBoxMessagesListProps> = ({
           ) : null}
         </button>
       )}
+      {overlay}
     </div>
   );
 };

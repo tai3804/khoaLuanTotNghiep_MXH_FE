@@ -1,5 +1,6 @@
 import React from 'react';
-import { Mail, ArrowRight, ShieldAlert, Sparkles } from 'lucide-react';
+import { useLanguage } from '../../../context/LanguageContext';
+import { Mail, ArrowRight, ShieldAlert } from 'lucide-react';
 import { useSystemConfig } from '../../../context/SystemConfigContext';
 import { AuthInput, AuthSubmitButton } from './ui';
 
@@ -17,6 +18,8 @@ export const RegisterStep1Email: React.FC<RegisterStep1EmailProps> = ({
   onSendOtp,
 }) => {
   const { allowRegistration } = useSystemConfig();
+  const { language } = useLanguage();
+  const isEn = language === 'en';
 
   if (!allowRegistration) {
     return (
@@ -25,10 +28,12 @@ export const RegisterStep1Email: React.FC<RegisterStep1EmailProps> = ({
           <ShieldAlert className="w-6 h-6" />
         </div>
         <h4 className="font-bold text-sm text-amber-900 dark:text-amber-200">
-          Tạm Đóng Đăng Ký
+          {isEn ? 'Registration Temporarily Closed' : 'Tạm Đóng Đăng Ký'}
         </h4>
         <p className="text-xs text-amber-700 dark:text-amber-300 leading-relaxed max-w-xs mx-auto">
-          Tính năng đăng ký tài khoản mới hiện đang tạm đóng theo thiết lập của Quản trị viên. Vui lòng quay lại sau!
+          {isEn
+            ? 'New account registration is currently closed by the administrator. Please come back later!'
+            : 'Tính năng đăng ký tài khoản mới hiện đang tạm đóng theo thiết lập của Quản trị viên. Vui lòng quay lại sau!'}
         </p>
       </div>
     );
@@ -37,7 +42,7 @@ export const RegisterStep1Email: React.FC<RegisterStep1EmailProps> = ({
   return (
     <form onSubmit={onSendOtp} className="space-y-4 animate-fade-in">
       <AuthInput
-        label="Địa chỉ Email đăng ký"
+        label={isEn ? 'Registration email address' : 'Địa chỉ Email đăng ký'}
         required
         autoFocus
         tabIndex={1}
@@ -48,8 +53,7 @@ export const RegisterStep1Email: React.FC<RegisterStep1EmailProps> = ({
         placeholder="example@gmail.com"
         hint={
           <div className="flex items-center space-x-1.5 text-[11px] text-gray-500 dark:text-[#b0b3b8]">
-            <Sparkles className="w-3.5 h-3.5 text-[#1877f2] shrink-0" />
-            <span>Hệ thống sẽ gửi mã OTP 6 số để kích hoạt tài khoản của bạn.</span>
+            <span>{isEn ? 'We will send a 6-digit OTP code to activate your account.' : 'Hệ thống sẽ gửi mã OTP 6 số để kích hoạt tài khoản của bạn.'}</span>
           </div>
         }
       />
@@ -62,7 +66,7 @@ export const RegisterStep1Email: React.FC<RegisterStep1EmailProps> = ({
         loading={loading}
         icon={ArrowRight}
         iconPosition="right"
-        label="Tiếp Tục & Gửi Mã OTP"
+        label={isEn ? 'Continue & Send OTP' : 'Tiếp Tục & Gửi Mã OTP'}
         className="mt-3"
       />
     </form>

@@ -2,9 +2,11 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../../context/AuthContext';
 import { useToast } from '../../../context/ToastContext';
+import { useLanguage } from '../../../context/LanguageContext';
 import { useConfirm } from '../../../context/ConfirmContext';
 import { userService, postService } from '../../../services/api';
-import { mediaService } from '../../../services/mediaService';
+import { optimisticFriendIds } from '../../../services/userService';
+import { mediaService, preloadImage } from '../../../services/mediaService';
 import { Post, UserProfile } from '../../../types';
 import { isLivePost } from '../../post/post-card/PostCardContent';
 
@@ -38,6 +40,8 @@ export const useProfileViewData = ({ userId }: UseProfileViewDataProps) => {
   const navigate = useNavigate();
   const { user: currentUser, refreshUserProfile, updateUser } = useAuth();
   const toast = useToast();
+  const { language } = useLanguage();
+  const isEn = language === 'en';
   const { confirm } = useConfirm();
 
   const isOwnProfileInitial = !userId || userId === 'me' || Boolean(
@@ -224,14 +228,13 @@ export const useProfileViewData = ({ userId }: UseProfileViewDataProps) => {
     if (e.target) e.target.value = '';
   };
 
-  const handleCropComplete = async (croppedFile: File) => {
-    if (cropMode === 'avatar') {
-      await performAvatarUpload(croppedFile);
-    } else if (cropMode === 'cover') {
-      await performCoverUpload(croppedFile);
-    }
+  // Đóng cropper ngay; ảnh được tải lên ở nền (không chặn giao diện)
+  const handleCropComplete = (croppedFile: File) => {
+    const mode = cropMode;
     setSelectedCropFile(null);
     setCropMode(null);
+    if (mode === 'avatar') void performAvatarUpload(croppedFile);
+    else if (mode === 'cover') void performCoverUpload(croppedFile);
   };
 
   const handleCropClose = () => {
@@ -240,16 +243,14 @@ export const useProfileViewData = ({ userId }: UseProfileViewDataProps) => {
   };
 
   const performAvatarUpload = async (file: File) => {
-    toast.showInfo('Đang tải ảnh đại diện lên...');
+    const previewUrl = URL.createObjectURL(file);
+    const prevAvatar = profile?.avatarUrl;
+    // Hiện ngay ảnh xem trước, upload chạy nền
+    setProfile((prev: any) => ({ ...(prev || {}), avatarUrl: previewUrl }));
+    toast.showInfo((isEn ? 'Uploading profile picture...' : 'Đang tải ảnh đại diện lên...'));
     try {
       const uploaded = await mediaService.uploadMedia(file, 'avatars');
       const newAvatarUrl = uploaded.fileUrl || (uploaded as any);
-
-      setProfile((prev: any) => ({
-        ...(prev || {}),
-        avatarUrl: newAvatarUrl,
-      }));
-      setUserMediaPhotos((prev) => [newAvatarUrl, ...prev.filter((u) => u !== newAvatarUrl)]);
 
       let updated: any = null;
       try {
@@ -262,37 +263,38 @@ export const useProfileViewData = ({ userId }: UseProfileViewDataProps) => {
       }
 
       const finalAvatarUrl = updated?.avatarUrl || newAvatarUrl;
+      await preloadImage(finalAvatarUrl);
       setProfile((prev: any) => ({
         ...(prev || {}),
         ...(updated || {}),
         avatarUrl: finalAvatarUrl,
       }));
+      setUserMediaPhotos((prev) => [finalAvatarUrl, ...prev.filter((u) => u !== finalAvatarUrl)]);
 
       if (updateUser) {
         updateUser({ avatar: finalAvatarUrl });
       }
       if (refreshUserProfile) refreshUserProfile();
-      
+
       window.dispatchEvent(new CustomEvent('user_avatar_changed', { detail: { avatarUrl: finalAvatarUrl } }));
-      toast.showSuccess('Cập nhật ảnh đại diện thành công!');
+      toast.showSuccess((isEn ? 'Profile picture updated!' : 'Cập nhật ảnh đại diện thành công!'));
     } catch (err: any) {
-      toast.showError('Tải ảnh đại diện thất bại: ' + (err.response?.data?.message || err.message));
+      setProfile((prev: any) => ({ ...(prev || {}), avatarUrl: prevAvatar }));
+      toast.showError((isEn ? 'Failed to upload profile picture: ' : 'Tải ảnh đại diện thất bại: ') + (err.response?.data?.message || err.message));
+    } finally {
+      URL.revokeObjectURL(previewUrl);
     }
   };
 
   const performCoverUpload = async (file: File) => {
-    toast.showInfo('Đang tải ảnh bìa lên...');
+    const previewUrl = URL.createObjectURL(file);
+    const prevCover = profile?.coverUrl;
+    setCoverError(false);
+    setProfile((prev: any) => ({ ...(prev || {}), coverUrl: previewUrl }));
+    toast.showInfo((isEn ? 'Uploading cover photo...' : 'Đang tải ảnh bìa lên...'));
     try {
       const uploaded = await mediaService.uploadMedia(file, 'covers');
       const newCoverUrl = uploaded.fileUrl || (uploaded as any);
-
-      // Optimistically update the cover immediately so the UI reflects it without delay
-      setCoverError(false);
-      setProfile((prev: any) => ({
-        ...(prev || {}),
-        coverUrl: newCoverUrl,
-      }));
-      setUserMediaPhotos((prev) => [newCoverUrl, ...prev.filter((u) => u !== newCoverUrl)]);
 
       let updated: any = null;
       try {
@@ -305,20 +307,25 @@ export const useProfileViewData = ({ userId }: UseProfileViewDataProps) => {
       }
 
       const finalCoverUrl = updated?.coverUrl || newCoverUrl;
+      await preloadImage(finalCoverUrl);
       setProfile((prev: any) => ({
         ...(prev || {}),
         ...(updated || {}),
         coverUrl: finalCoverUrl,
       }));
+      setUserMediaPhotos((prev) => [finalCoverUrl, ...prev.filter((u) => u !== finalCoverUrl)]);
       setCoverError(false);
 
       if (updateUser) {
         updateUser({ coverUrl: finalCoverUrl } as any);
       }
       if (refreshUserProfile) refreshUserProfile();
-      toast.showSuccess('Cập nhật ảnh bìa thành công!');
+      toast.showSuccess((isEn ? 'Cover photo updated!' : 'Cập nhật ảnh bìa thành công!'));
     } catch (err: any) {
-      toast.showError('Tải ảnh bìa thất bại: ' + (err.response?.data?.message || err.message));
+      setProfile((prev: any) => ({ ...(prev || {}), coverUrl: prevCover }));
+      toast.showError((isEn ? 'Failed to upload cover photo: ' : 'Tải ảnh bìa thất bại: ') + (err.response?.data?.message || err.message));
+    } finally {
+      URL.revokeObjectURL(previewUrl);
     }
   };
 
@@ -333,9 +340,9 @@ export const useProfileViewData = ({ userId }: UseProfileViewDataProps) => {
       setIsEditingBio(false);
       if (updateUser) updateUser({ bio: bioInput.trim() });
       if (refreshUserProfile) refreshUserProfile();
-      toast.showSuccess('Đã cập nhật tiểu sử thành công');
+      toast.showSuccess((isEn ? 'Bio updated' : 'Đã cập nhật tiểu sử thành công'));
     } catch (err) {
-      toast.showError('Không thể lưu tiểu sử');
+      toast.showError((isEn ? 'Could not save bio' : 'Không thể lưu tiểu sử'));
     }
   };
 
@@ -392,15 +399,15 @@ export const useProfileViewData = ({ userId }: UseProfileViewDataProps) => {
 
   const handleAddFriendProfile = async () => {
     if (isOwnProfile || !targetUserId || targetUserId === 'me' || targetUserId === currentUser?.id || (profile?.userId && profile.userId === currentUser?.id)) {
-      toast.showInfo('Đây là trang cá nhân của bạn!');
+      toast.showInfo((isEn ? 'This is your own profile!' : 'Đây là trang cá nhân của bạn!'));
       return;
     }
     if (connectionStatus?.isBlockedByMe) {
-      toast.showInfo('Bạn đang chặn người dùng này. Vui lòng bỏ chặn trước khi gửi lời mời kết bạn.');
+      toast.showInfo((isEn ? 'You have blocked this user. Unblock them before sending a friend request.' : 'Bạn đang chặn người dùng này. Vui lòng bỏ chặn trước khi gửi lời mời kết bạn.'));
       return;
     }
     if (connectionStatus?.isBlockedByTarget) {
-      toast.showError('Không thể gửi lời mời kết bạn đến người dùng này.');
+      toast.showError((isEn ? 'Cannot send a friend request to this user.' : 'Không thể gửi lời mời kết bạn đến người dùng này.'));
       return;
     }
     try {
@@ -409,9 +416,9 @@ export const useProfileViewData = ({ userId }: UseProfileViewDataProps) => {
       setFriendRequested(true);
       setConnectionStatus((prev: any) => ({ ...prev, hasPendingSent: true, isFriend: false }));
       window.dispatchEvent(new CustomEvent('friend_status_updated'));
-      toast.showSuccess('Đã gửi lời mời kết bạn thành công!');
+      toast.showSuccess((isEn ? 'Friend request sent!' : 'Đã gửi lời mời kết bạn thành công!'));
     } catch (e: any) {
-      toast.showError(e.response?.data?.message || e.message || 'Không thể gửi lời mời kết bạn');
+      toast.showError(e.response?.data?.message || e.message || (isEn ? 'Could not send friend request' : 'Không thể gửi lời mời kết bạn'));
     }
   };
 
@@ -421,10 +428,10 @@ export const useProfileViewData = ({ userId }: UseProfileViewDataProps) => {
     try {
       await userService.blockUser(resolvedTarget);
       setConnectionStatus((prev: any) => ({ ...prev, isBlockedByMe: true, isFriend: false, hasPendingSent: false, hasPendingReceived: false }));
-      toast.showSuccess('Đã chặn người dùng này thành công.');
+      toast.showSuccess((isEn ? 'User blocked.' : 'Đã chặn người dùng này thành công.'));
       window.dispatchEvent(new CustomEvent('friend_status_updated'));
     } catch (e: any) {
-      toast.showError(e.response?.data?.message || 'Không thể chặn người dùng');
+      toast.showError(e.response?.data?.message || (isEn ? 'Could not block user' : 'Không thể chặn người dùng'));
     }
   };
 
@@ -434,10 +441,10 @@ export const useProfileViewData = ({ userId }: UseProfileViewDataProps) => {
     try {
       await userService.unblockUser(resolvedTarget);
       setConnectionStatus((prev: any) => ({ ...prev, isBlockedByMe: false }));
-      toast.showSuccess('Đã bỏ chặn người dùng này thành công.');
+      toast.showSuccess((isEn ? 'User unblocked.' : 'Đã bỏ chặn người dùng này thành công.'));
       window.dispatchEvent(new CustomEvent('friend_status_updated'));
     } catch (e: any) {
-      toast.showError(e.response?.data?.message || 'Không thể bỏ chặn');
+      toast.showError(e.response?.data?.message || (isEn ? 'Could not unblock' : 'Không thể bỏ chặn'));
     }
   };
 
@@ -452,9 +459,9 @@ export const useProfileViewData = ({ userId }: UseProfileViewDataProps) => {
         isFriend: false,
       }));
       window.dispatchEvent(new CustomEvent('friend_status_updated'));
-      toast.showSuccess('Đã thu hồi lời mời kết bạn thành công.');
+      toast.showSuccess((isEn ? 'Friend request withdrawn.' : 'Đã thu hồi lời mời kết bạn thành công.'));
     } catch (e: any) {
-      toast.showError(e.response?.data?.message || e.message || 'Không thể thu hồi lời mời');
+      toast.showError(e.response?.data?.message || e.message || (isEn ? 'Could not withdraw the request' : 'Không thể thu hồi lời mời'));
     }
   };
 
@@ -469,9 +476,9 @@ export const useProfileViewData = ({ userId }: UseProfileViewDataProps) => {
       }
       setConnectionStatus((prev: any) => ({ ...prev, isFriend: true, hasPendingReceived: false }));
       window.dispatchEvent(new CustomEvent('friend_status_updated'));
-      toast.showSuccess('Đã chấp nhận lời mời kết bạn!');
+      toast.showSuccess((isEn ? 'Friend request accepted!' : 'Đã chấp nhận lời mời kết bạn!'));
     } catch (e: any) {
-      toast.showError(e.response?.data?.message || e.message || 'Không thể chấp nhận kết bạn');
+      toast.showError(e.response?.data?.message || e.message || (isEn ? 'Could not accept the request' : 'Không thể chấp nhận kết bạn'));
     }
   };
 
@@ -486,9 +493,9 @@ export const useProfileViewData = ({ userId }: UseProfileViewDataProps) => {
       }
       setConnectionStatus((prev: any) => ({ ...prev, hasPendingReceived: false }));
       window.dispatchEvent(new CustomEvent('friend_status_updated'));
-      toast.showInfo('Đã từ chối lời mời kết bạn.');
+      toast.showInfo((isEn ? 'Friend request declined.' : 'Đã từ chối lời mời kết bạn.'));
     } catch (e: any) {
-      toast.showError(e.response?.data?.message || e.message || 'Không thể từ chối');
+      toast.showError(e.response?.data?.message || e.message || (isEn ? 'Could not decline' : 'Không thể từ chối'));
     }
   };
 
@@ -512,13 +519,19 @@ export const useProfileViewData = ({ userId }: UseProfileViewDataProps) => {
       setFriendRequested(false);
       setConnectionStatus((prev: any) => ({ ...prev, isFriend: false, hasPendingSent: false, hasPendingReceived: false }));
       window.dispatchEvent(new CustomEvent('friend_status_updated'));
-      toast.showSuccess('Đã hủy kết bạn thành công.');
+      toast.showSuccess((isEn ? 'Unfriended.' : 'Đã hủy kết bạn thành công.'));
     } catch (e: any) {
-      toast.showError(e.response?.data?.message || e.message || 'Không thể hủy kết bạn');
+      toast.showError(e.response?.data?.message || e.message || (isEn ? 'Could not unfriend' : 'Không thể hủy kết bạn'));
     }
   };
 
+  // Vừa bấm chấp nhận ở thông báo/danh sách nhưng server chưa xong: coi là bạn bè ngay
+  const isOptimisticFriend = [profile?.userId, profile?.id, targetUserId, userId].some(
+    (id) => id && optimisticFriendIds.has(String(id).toLowerCase())
+  );
+
   const isFriend = Boolean(
+    isOptimisticFriend ||
     connectionStatus?.isFriend ||
     (profile && myFriends.some((f: any) => {
       const fId = String(f.userId || f.id || '').toLowerCase();
@@ -534,12 +547,15 @@ export const useProfileViewData = ({ userId }: UseProfileViewDataProps) => {
     }))
   );
 
-  const hasPendingSent = Boolean(connectionStatus?.hasPendingSent || friendRequested);
-  const hasPendingReceived = Boolean(connectionStatus?.hasPendingReceived);
+  const hasPendingSent = !isOptimisticFriend && Boolean(connectionStatus?.hasPendingSent || friendRequested);
+  const hasPendingReceived = !isOptimisticFriend && Boolean(connectionStatus?.hasPendingReceived);
 
+  // Chỉ mượn tên người đang đăng nhập khi đây là trang của chính họ.
+  // Với trang người khác, chưa tải xong thì để trống (header hiện khung chờ) thay vì hiện nhầm tên mình.
+  const ownFallbackName = isOwnProfile ? currentUser?.fullName || '' : '';
   const fullName = profile
-    ? `${profile.lastName || ''} ${profile.firstName || ''}`.trim() || profile.fullName || currentUser?.fullName || 'Người dùng'
-    : currentUser?.fullName || 'Người dùng';
+    ? `${profile.lastName || ''} ${profile.firstName || ''}`.trim() || profile.fullName || ownFallbackName || 'Người dùng'
+    : ownFallbackName;
 
   // Never use the viewer's avatar as a fallback on somebody else's profile.
   // That made profiles without an avatar appear to own the current user's photo.

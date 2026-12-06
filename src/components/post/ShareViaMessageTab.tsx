@@ -1,10 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { Search, Send, Check, Loader2, MessageCircle, X, Users } from 'lucide-react';
 import { chatService } from '../../services/api';
 import { UserAvatar } from '../common/UserAvatar';
 import { GroupAvatar } from '../common/GroupAvatar';
 import { Post } from '../../types';
 import { useToast } from '../../context/ToastContext';
+import { useChat } from '../../context/ChatContext';
 
 interface ShareViaMessageTabProps {
   post: Post;
@@ -17,33 +18,12 @@ export const ShareViaMessageTab: React.FC<ShareViaMessageTabProps> = ({
   caption = '',
 }) => {
   const toast = useToast();
-  const [conversations, setConversations] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  // Danh sách đã được ChatContext dựng sẵn (tên và ảnh của bạn bè đã tra từ hồ sơ), nên không phải gọi lại API
+  const { conversations, loadingConversations: loading } = useChat();
   const [searchQuery, setSearchQuery] = useState('');
   const [messageNote, setMessageNote] = useState(caption);
   const [sendingMap, setSendingMap] = useState<Record<string, boolean>>({});
   const [sentMap, setSentMap] = useState<Record<string, boolean>>({});
-
-  useEffect(() => {
-    let isMounted = true;
-    const loadConversations = async () => {
-      setLoading(true);
-      try {
-        const list = await chatService.getConversations();
-        if (isMounted) {
-          setConversations(Array.isArray(list) ? list : []);
-        }
-      } catch (err) {
-        console.warn('Failed to load conversations for sharing:', err);
-      } finally {
-        if (isMounted) setLoading(false);
-      }
-    };
-    loadConversations();
-    return () => {
-      isMounted = false;
-    };
-  }, []);
 
   const handleSendToConversation = async (conversationId: string, recipientName: string) => {
     if (sendingMap[conversationId] || sentMap[conversationId]) return;
@@ -65,7 +45,7 @@ export const ShareViaMessageTab: React.FC<ShareViaMessageTabProps> = ({
   };
 
   const filteredConversations = conversations.filter((conv) => {
-    const name = conv.name || conv.partnerName || 'Cuộc trò chuyện';
+    const name = conv.name || 'Cuộc trò chuyện';
     return name.toLowerCase().includes(searchQuery.trim().toLowerCase());
   });
 
@@ -118,8 +98,8 @@ export const ShareViaMessageTab: React.FC<ShareViaMessageTabProps> = ({
           </div>
         ) : (
           filteredConversations.map((conv) => {
-            const convId = conv.conversationId || conv.id;
-            const convName = conv.name || conv.partnerName || 'Cuộc trò chuyện';
+            const convId = String(conv.conversationId || conv.id);
+            const convName = conv.name || 'Cuộc trò chuyện';
             const isGroup = Boolean(conv.isGroup);
             const isSending = Boolean(sendingMap[convId]);
             const isSent = Boolean(sentMap[convId]);
@@ -134,7 +114,7 @@ export const ShareViaMessageTab: React.FC<ShareViaMessageTabProps> = ({
                     <GroupAvatar name={convName} size="sm" shape="circle" />
                   ) : (
                     <UserAvatar
-                      src={conv.avatarUrl || conv.avatar}
+                      src={conv.avatar}
                       alt={convName}
                       size="sm"
                     />

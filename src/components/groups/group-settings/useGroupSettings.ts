@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
 import { GroupResponse, groupService } from '../../../services/groupService';
-import { mediaService } from '../../../services/mediaService';
+import { mediaService, preloadImage } from '../../../services/mediaService';
 import { useToast } from '../../../context/ToastContext';
+import { useLanguage } from '../../../context/LanguageContext';
 import { useConfirm } from '../../../context/ConfirmContext';
 
 interface UseGroupSettingsProps {
@@ -21,6 +22,8 @@ export const useGroupSettings = ({ group, onUpdated, onDeleted }: UseGroupSettin
   const [uploadingCover, setUploadingCover] = useState(false);
   const coverInputRef = useRef<HTMLInputElement>(null);
   const toast = useToast();
+  const { language } = useLanguage();
+  const isEn = language === 'en';
   const { confirm } = useConfirm();
   const canEditSettings = Boolean(group.isAdmin);
 
@@ -36,24 +39,37 @@ export const useGroupSettings = ({ group, onUpdated, onDeleted }: UseGroupSettin
   const handleCoverUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (coverInputRef.current) coverInputRef.current.value = '';
+    // Hiện ngay ảnh xem trước, upload chạy nền
+    const previewUrl = URL.createObjectURL(file);
+    const prevCover = coverUrl;
+    setCoverUrl(previewUrl);
+    setUploadingCover(true);
     try {
-      setUploadingCover(true);
       const media = await mediaService.uploadMedia(file, 'groups');
       if (media?.fileUrl) {
+        await preloadImage(media.fileUrl);
         setCoverUrl(media.fileUrl);
-        toast.showSuccess('Đã tải ảnh lên! Hãy bấm "Lưu thay đổi" để áp dụng ảnh bìa.');
+        toast.showSuccess((isEn ? 'Image uploaded! Click "Save changes" to apply the cover photo.' : 'Đã tải ảnh lên! Hãy bấm "Lưu thay đổi" để áp dụng ảnh bìa.'));
+      } else {
+        setCoverUrl(prevCover);
       }
     } catch (err: any) {
-      toast.showError(err?.message || 'Không thể tải ảnh bìa lên.');
+      setCoverUrl(prevCover);
+      toast.showError(err?.message || (isEn ? 'Could not upload cover photo.' : 'Không thể tải ảnh bìa lên.'));
     } finally {
       setUploadingCover(false);
-      if (coverInputRef.current) coverInputRef.current.value = '';
+      URL.revokeObjectURL(previewUrl);
     }
   };
 
   const handleSave = async () => {
     if (!name.trim()) {
-      toast.showError('Tên nhóm không được để trống.');
+      toast.showError((isEn ? 'Group name cannot be empty.' : 'Tên nhóm không được để trống.'));
+      return;
+    }
+    if (uploadingCover) {
+      toast.showInfo((isEn ? 'The cover photo is still uploading. Please wait a moment.' : 'Ảnh bìa đang được tải lên, vui lòng đợi trong giây lát.'));
       return;
     }
     try {
@@ -67,10 +83,10 @@ export const useGroupSettings = ({ group, onUpdated, onDeleted }: UseGroupSettin
         postApprovalRequired,
       });
       onUpdated(updated);
-      toast.showSuccess('Đã lưu thông tin và cài đặt nhóm thành công!');
+      toast.showSuccess((isEn ? 'Group info and settings saved!' : 'Đã lưu thông tin và cài đặt nhóm thành công!'));
     } catch (err: any) {
       console.error('Failed to update group:', err);
-      toast.showError(err?.response?.data?.message || err?.message || 'Không thể lưu cài đặt nhóm.');
+      toast.showError(err?.response?.data?.message || err?.message || (isEn ? 'Could not save group settings.' : 'Không thể lưu cài đặt nhóm.'));
     } finally {
       setSaving(false);
     }
@@ -87,10 +103,10 @@ export const useGroupSettings = ({ group, onUpdated, onDeleted }: UseGroupSettin
     if (!ok) return;
     try {
       await groupService.deleteGroup(group.id);
-      toast.showSuccess('Đã giải tán nhóm thành công.');
+      toast.showSuccess((isEn ? 'Group disbanded.' : 'Đã giải tán nhóm thành công.'));
       onDeleted();
     } catch (err: any) {
-      toast.showError(err?.response?.data?.message || err?.message || 'Không thể xóa nhóm.');
+      toast.showError(err?.response?.data?.message || err?.message || (isEn ? 'Could not delete the group.' : 'Không thể xóa nhóm.'));
     }
   };
 

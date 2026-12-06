@@ -1,12 +1,34 @@
 import { api } from './axiosClient';
 import { Post, Comment, PostInsights } from '../types';
-import { authorProfileCache, fetchAuthorProfile } from './userService';
+import { authorProfileCache, fetchAuthorProfile, userService } from './userService';
 import { groupMetaCache, fetchGroupMeta } from './groupService';
 
 export const savedPostStatusCache: Record<string, boolean> = {};
 const inFlightSavedStatus = new Map<string, Promise<boolean>>();
 const inFlightReactions = new Map<string, Promise<any[]>>();
 const inFlightComments = new Map<string, Promise<Comment[]>>();
+
+// Cache kết quả ngắn hạn: tải sẵn bình luận/cảm xúc khi bài viết hiện ra để mở modal là có ngay.
+const ENGAGEMENT_CACHE_TTL_MS = 60_000;
+const prefetchedPosts = new Set<string>();
+const prefetchQueue: Array<() => Promise<void>> = [];
+let prefetchRunning = 0;
+const drainPrefetchQueue = () => {
+  while (prefetchRunning < 1 && prefetchQueue.length > 0) {
+    const job = prefetchQueue.shift()!;
+    prefetchRunning++;
+    job().catch(() => {}).finally(() => {
+      prefetchRunning--;
+      drainPrefetchQueue();
+    });
+  }
+};
+const reactionsCache = new Map<string, { ts: number; data: any[] }>();
+const commentsCache = new Map<string, { ts: number; data: Comment[] }>();
+const readFresh = <T,>(m: Map<string, { ts: number; data: T }>, k: string): T | undefined => {
+  const hit = m.get(k);
+  return hit && Date.now() - hit.ts < ENGAGEMENT_CACHE_TTL_MS ? hit.data : undefined;
+};
 
 export const normalizePost = (p: any): Post => {
   const rawMediaUrls: string[] = [];
@@ -229,6 +251,8 @@ export const postDetailCache: Record<string, Post> = {};
 const inFlightGroupsFeed = new Map<string, Promise<{ posts: Post[]; last: boolean; total: number }>>();
 const inFlightFeedPaged = new Map<string, Promise<PagedPostsResponse>>();
 
+const inFlightSearchPosts = new Map<string, Promise<Post[]>>();
+
 export const postService = {
   getPostById: async (postId: string): Promise<Post | null> => {
     if (!postId) return null;
@@ -287,7 +311,14 @@ export const postService = {
           params.unseenOnly = true;
         }
 
-        const res = await api.get('/posts', { params });
+        // Bảng tin tính xếp hạng khá nặng, nhất là khi DB ở xa: cho chờ lâu hơn mặc định (10s) và thử lại 1 lần nếu quá hạn
+        let res;
+        try {
+          res = await api.get('/posts', { params, timeout: 30000 });
+        } catch (firstErr: any) {
+          if (firstErr?.code !== 'ECONNABORTED' && firstErr?.code !== 'ERR_NETWORK') throw firstErr;
+          res = await api.get('/posts', { params, timeout: 30000 });
+        }
         const rawData = res.data;
         const rawPosts = Array.isArray(rawData?.data)
           ? rawData.data
@@ -886,17 +917,23 @@ export const postService = {
   },
 
   reactPost: async (postId: string, type: 'LIKE' | 'LOVE' | 'HAHA' | 'WOW' | 'SAD' | 'ANGRY' = 'LIKE') => {
+    reactionsCache.delete(postId);
     const res = await api.post(`/posts/${postId}/reactions`, { type });
+    reactionsCache.delete(postId);
     return res.data;
   },
 
   removeReaction: async (postId: string, type: 'LIKE' | 'LOVE' | 'HAHA' | 'WOW' | 'SAD' | 'ANGRY' = 'LIKE') => {
+    reactionsCache.delete(postId);
     const res = await api.post(`/posts/${postId}/reactions`, { type });
+    reactionsCache.delete(postId);
     return res.data;
   },
 
   getComments: async (postId: string): Promise<Comment[]> => {
     if (!postId) return [];
+    const cachedComments = readFresh(commentsCache, postId);
+    if (cachedComments) return cachedComments;
     if (inFlightComments.has(postId)) {
       return inFlightComments.get(postId)!;
     }
@@ -906,7 +943,7 @@ export const postService = {
         const data = res.data?.data?.content || res.data?.data || res.data?.result || [];
         if (Array.isArray(data)) {
           const authorIds = Array.from(new Set(data.map((c: any) => (c.authorId ? String(c.authorId) : null)).filter(Boolean))) as string[];
-          await Promise.all(authorIds.map((id) => fetchAuthorProfile(id)));
+          await userService.getProfilesBatch(authorIds);
 
           let currentUser: any = null;
           try {
@@ -958,7 +995,7 @@ export const postService = {
               const repliesData = repliesRes.data?.data?.content || repliesRes.data?.data || repliesRes.data?.result || [];
               if (Array.isArray(repliesData) && repliesData.length > 0) {
                 const rAuthorIds = Array.from(new Set(repliesData.map((rc: any) => (rc.authorId ? String(rc.authorId) : null)).filter(Boolean))) as string[];
-                await Promise.all(rAuthorIds.map((id) => fetchAuthorProfile(id)));
+                await userService.getProfilesBatch(rAuthorIds);
 
                 return repliesData.map((rc: any) => {
                   const rAuthorId = String(rc.authorId || rc.userId || '');
@@ -1004,7 +1041,9 @@ export const postService = {
           parsedComments.forEach((c) => combinedMap.set(c.id, c));
           allReplies.forEach((c) => combinedMap.set(c.id, c));
 
-          return Array.from(combinedMap.values());
+          const merged = Array.from(combinedMap.values());
+          commentsCache.set(postId, { ts: Date.now(), data: merged });
+          return merged;
         }
         return [];
       } catch {
@@ -1048,6 +1087,7 @@ export const postService = {
         'Content-Type': 'multipart/form-data',
       },
     });
+    commentsCache.delete(postId);
     const c = res.data?.data || res.data;
     const authorId = String(c.authorId || c.userId || currentUser?.id || '');
     const cached = authorId ? authorProfileCache[authorId] : undefined;
@@ -1069,11 +1109,13 @@ export const postService = {
 
   deleteComment: async (postId: string, commentId: string) => {
     const res = await api.delete(`/posts/${postId}/comments/${commentId}`);
+    commentsCache.delete(postId);
     return res.data;
   },
 
   updateComment: async (postId: string, commentId: string, content: string): Promise<Comment> => {
     const res = await api.put(`/posts/${postId}/comments/${commentId}`, { content });
+    commentsCache.delete(postId);
     const c = res.data?.data || res.data;
     return {
       id: String(c.id), postId: String(c.postId || postId), userId: String(c.authorId || c.userId || ''),
@@ -1084,8 +1126,37 @@ export const postService = {
     };
   },
 
+  /**
+   * Tải sẵn đầy đủ bình luận + danh sách người thả cảm xúc (kèm hồ sơ) khi bài viết sắp hiện ra,
+   * để bấm mở modal là có dữ liệu ngay. Chạy lần lượt từng bài để không làm nghẽn feed.
+   */
+  prefetchEngagement: (postId: string, opts: { reactions: number; comments: number }) => {
+    if (!postId || postId.startsWith('temp-')) return;
+    if (prefetchedPosts.has(postId)) return;
+    prefetchedPosts.add(postId);
+    prefetchQueue.push(async () => {
+      const jobs: Promise<unknown>[] = [];
+      if (opts.reactions > 0) {
+        jobs.push(
+          postService.getReactions(postId).then((list) =>
+            Promise.all(
+              Array.from(new Set(list.map((r: any) => String(r.userId || '')).filter(Boolean))).map((uid) =>
+                fetchAuthorProfile(uid as string).catch(() => null)
+              )
+            )
+          )
+        );
+      }
+      if (opts.comments > 0) jobs.push(postService.getComments(postId));
+      await Promise.allSettled(jobs);
+    });
+    drainPrefetchQueue();
+  },
+
   getReactions: async (postId: string) => {
     if (!postId) return [];
+    const cachedReactions = readFresh(reactionsCache, postId);
+    if (cachedReactions) return cachedReactions;
     if (inFlightReactions.has(postId)) {
       return inFlightReactions.get(postId)!;
     }
@@ -1093,7 +1164,9 @@ export const postService = {
       try {
         const res = await api.get(`/posts/${postId}/reactions`);
         const data = res.data?.data?.content || res.data?.data || res.data?.result || [];
-        return Array.isArray(data) ? data : [];
+        const list = Array.isArray(data) ? data : [];
+        reactionsCache.set(postId, { ts: Date.now(), data: list });
+        return list;
       } catch {
         return [];
       } finally {
@@ -1104,8 +1177,21 @@ export const postService = {
     return fetchPromise;
   },
 
-  searchPosts: async (query: string, page = 1, size = 20): Promise<Post[]> => {
-    if (!query.trim()) return [];
+  searchPosts: (query: string, page = 1, size = 20): Promise<Post[]> => {
+    if (!query.trim()) return Promise.resolve([]);
+    // Cùng một truy vấn đang bay thì dùng chung kết quả: React StrictMode (dev) chạy effect hai lần, mỗi lần gọi AI tạo embedding và ghi "search interest" thêm một lượt
+    const key = `${query.trim()}|${page}|${size}`;
+    const running = inFlightSearchPosts.get(key);
+    if (running) return running;
+    const promise = postService.searchPostsRequest(query, page, size).finally(() => {
+      // giữ thêm một lát để lần gọi lặp ngay sau đó vẫn dùng chung
+      setTimeout(() => inFlightSearchPosts.delete(key), 1500);
+    });
+    inFlightSearchPosts.set(key, promise);
+    return promise;
+  },
+
+  searchPostsRequest: async (query: string, page = 1, size = 20): Promise<Post[]> => {
     try {
       const res = await api.get('/posts/search', { params: { query, page, size } });
       const raw = Array.isArray(res.data?.data)
@@ -1126,9 +1212,19 @@ export const postService = {
   getPostsByHashtag: async (hashtag: string, page = 1, size = 20): Promise<PagedPostsResponse> => {
     try {
       const cleanTag = hashtag.replace(/^#/, '').trim().toLowerCase();
-      const res = await api.get(`/posts/hashtag/${encodeURIComponent(cleanTag)}`, {
-        params: { page, size, sortBy: 'createdAt', sortDirection: 'DESC' },
-      });
+      const requestHashtag = () =>
+        api.get(`/posts/hashtag/${encodeURIComponent(cleanTag)}`, {
+          params: { page, size, sortBy: 'createdAt', sortDirection: 'DESC' },
+          timeout: 30000,
+        });
+      let res;
+      try {
+        res = await requestHashtag();
+      } catch (firstErr: any) {
+        // Lần đầu sau khi khởi động lại dịch vụ thường chậm (nạp lớp, mở kết nối DB từ xa): thử lại một lần
+        if (firstErr?.code === 'ECONNABORTED' || firstErr?.code === 'ERR_NETWORK') res = await requestHashtag();
+        else throw firstErr;
+      }
       const rawData = res.data;
       const rawPosts = Array.isArray(rawData?.data?.content)
         ? rawData.data.content

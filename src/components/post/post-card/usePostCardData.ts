@@ -3,7 +3,7 @@ import { useAuth } from '../../../context/AuthContext';
 import { useLanguage } from '../../../context/LanguageContext';
 import { useToast } from '../../../context/ToastContext';
 import { Comment, Post } from '../../../types';
-import { postService, fetchAuthorProfile, fetchGroupMeta, groupMetaCache } from '../../../services/api';
+import { postService, userService, fetchAuthorProfile, fetchGroupMeta, groupMetaCache } from '../../../services/api';
 import { useNearViewport } from '../../../utils/useNearViewport';
 import { hidePostLocally } from '../../../utils/hiddenPosts';
 import { getApiErrorMessage } from '../../../utils/apiError';
@@ -273,7 +273,30 @@ export const usePostCardData = ({ post, onDeletePost }: UsePostCardDataProps) =>
     if (Array.isArray(post.previewComments) && post.previewComments.length > 0) {
       setComments(post.previewComments);
       setLoadingComments(false);
-      return; // Không cần gọi API getComments nữa!
+
+      // Backend chỉ trả authorId cho bình luận xem trước -> tra tên/ảnh bằng 1 request batch
+      const isPlaceholder = (n?: string) => !n || n === 'Thành viên KLTN' || n === 'Người dùng';
+      const needIds = Array.from(
+        new Set(post.previewComments.filter((c) => c.userId && isPlaceholder(c.authorName)).map((c) => c.userId))
+      );
+      if (needIds.length === 0) return;
+      let alive = true;
+      userService
+        .getProfilesBatch(needIds)
+        .then((map) => {
+          if (!alive) return;
+          setComments((prev) =>
+            prev.map((c) =>
+              isPlaceholder(c.authorName) && map[c.userId]
+                ? { ...c, authorName: map[c.userId].name, authorAvatar: map[c.userId].avatar || c.authorAvatar }
+                : c
+            )
+          );
+        })
+        .catch(() => {});
+      return () => {
+        alive = false;
+      };
     }
 
     if (!nearViewport || !post.id || post.isOptimistic || post.id.startsWith('temp-')) return;
@@ -310,6 +333,19 @@ export const usePostCardData = ({ post, onDeletePost }: UsePostCardDataProps) =>
       isMounted = false;
     };
   }, [post.id, post.commentsCount, post.previewComments, nearViewport]);
+
+  // Tải sẵn đầy đủ bình luận + người thả cảm xúc khi bài viết sắp hiện ra (mở modal là có ngay)
+  useEffect(() => {
+    if (!nearViewport || !post.id || post.isOptimistic || post.id.startsWith('temp-')) return;
+    // Chờ 1,5s: lướt nhanh qua bài thì không tải; ưu tiên cho bảng tin và các request chính trước
+    const timer = window.setTimeout(() => {
+      postService.prefetchEngagement(post.id, {
+        reactions: post.likesCount ?? 0,
+        comments: post.commentsCount ?? 0,
+      });
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [nearViewport, post.id, post.isOptimistic, post.likesCount, post.commentsCount]);
 
   // Tải bình luận khi người dùng mở modal bình luận nếu chưa có dữ liệu
   useEffect(() => {

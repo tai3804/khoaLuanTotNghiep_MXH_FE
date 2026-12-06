@@ -4,7 +4,7 @@ import { useTheme } from '../../../context/ThemeContext';
 import { useLanguage } from '../../../context/LanguageContext';
 import { useNotification } from '../../../context/NotificationContext';
 import { useChat } from '../../../context/ChatContext';
-import { userService, postService, groupService } from '../../../services/api';
+import { userService, groupService } from '../../../services/api';
 import { ChatUser } from '../../../components/chat/chat-box';
 
 interface UseHeaderDataProps {
@@ -67,22 +67,21 @@ export const useHeaderData = ({ onTabChange }: UseHeaderDataProps) => {
   // Search API effect with debounce
   useEffect(() => {
     if (!searchQuery.trim()) {
+      // Xóa hết chữ: giữ khung gợi ý đang mở để hiện lịch sử tìm kiếm
       setSearchResults({ users: [], posts: [], groups: [] });
-      setShowSearchResults(false);
       return;
     }
     const timer = setTimeout(async () => {
       setSearching(true);
-      setShowSearchResults(true);
       try {
-        const [users, posts, groups] = await Promise.all([
+        // Chỉ cần tên người/nhóm để gợi ý; không tìm bài viết ở đây (tìm ngữ nghĩa tốn embedding mỗi lần gõ), kết quả đầy đủ ở trang /search
+        const [users, groups] = await Promise.all([
           userService.searchUsers(searchQuery.trim()).catch(() => []),
-          postService.searchPosts ? postService.searchPosts(searchQuery.trim()).catch(() => []) : Promise.resolve([]),
           groupService.searchGroups(searchQuery.trim()).catch(() => []),
         ]);
         setSearchResults({
           users: Array.isArray(users) ? users : [],
-          posts: Array.isArray(posts) ? posts : [],
+          posts: [],
           groups: Array.isArray(groups) ? groups : [],
         });
       } catch {

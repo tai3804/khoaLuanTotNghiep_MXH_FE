@@ -2,6 +2,7 @@ import React from 'react';
 import { Search, MoreHorizontal, UserX } from 'lucide-react';
 import { ChatUser } from '../../../components/chat/chat-box';
 import { UserAvatar } from '../../common/UserAvatar';
+import { useLanguage } from '../../../context/LanguageContext';
 
 interface ActiveContactsWidgetProps {
   contacts: ChatUser[];
@@ -14,22 +15,22 @@ interface ActiveContactsWidgetProps {
   title?: string;
 }
 
-const formatActiveTooltip = (online: boolean, lastActiveAt?: string | null): string => {
-  if (online) return 'Đang hoạt động';
-  if (!lastActiveAt) return 'Ngoại tuyến';
+const formatActiveTooltip = (online: boolean, lastActiveAt: string | null | undefined, isEn: boolean): string => {
+  if (online) return isEn ? 'Active now' : 'Đang hoạt động';
+  if (!lastActiveAt) return isEn ? 'Offline' : 'Ngoại tuyến';
 
   try {
     const time = new Date(lastActiveAt).getTime();
-    if (isNaN(time)) return 'Ngoại tuyến';
+    if (isNaN(time)) return isEn ? 'Offline' : 'Ngoại tuyến';
     const diffMins = Math.floor((Date.now() - time) / (1000 * 60));
-    if (diffMins < 1) return 'Vừa mới hoạt động';
-    if (diffMins < 60) return `Hoạt động ${diffMins} phút trước`;
+    if (diffMins < 1) return isEn ? 'Active just now' : 'Vừa mới hoạt động';
+    if (diffMins < 60) return isEn ? `Active ${diffMins}m ago` : `Hoạt động ${diffMins} phút trước`;
     const diffHours = Math.floor(diffMins / 60);
-    if (diffHours < 24) return `Hoạt động ${diffHours} giờ trước`;
+    if (diffHours < 24) return isEn ? `Active ${diffHours}h ago` : `Hoạt động ${diffHours} giờ trước`;
     const diffDays = Math.floor(diffHours / 24);
-    return `Hoạt động ${diffDays} ngày trước`;
+    return isEn ? `Active ${diffDays}d ago` : `Hoạt động ${diffDays} ngày trước`;
   } catch {
-    return 'Ngoại tuyến';
+    return isEn ? 'Offline' : 'Ngoại tuyến';
   }
 };
 
@@ -41,27 +42,30 @@ export const ActiveContactsWidget: React.FC<ActiveContactsWidgetProps> = ({
   showSearchInput,
   onToggleSearch,
   onSelectChatUser,
-  title = 'Người liên hệ',
+  title,
 }) => {
+  const { language } = useLanguage();
+  const isEn = language === 'en';
+  const heading = title ?? (isEn ? 'Contacts' : 'Người liên hệ');
   return (
     <div>
       <div className="flex items-center justify-between mb-1.5 px-1">
         <h3 className="text-gray-500 dark:text-[#b0b3b8] font-bold text-sm">
-          {title} ({contacts.length})
+          {heading} ({contacts.length})
         </h3>
         <div className="flex items-center space-x-1 text-gray-500 dark:text-[#b0b3b8]">
           <button
             type="button"
             onClick={onToggleSearch}
             className="hover:bg-gray-200 dark:hover:bg-[#3a3b3c] p-1.5 rounded-full transition cursor-pointer"
-            title="Tìm người liên hệ"
+            title={isEn ? 'Search contacts' : 'Tìm người liên hệ'}
           >
             <Search className="w-4 h-4" />
           </button>
           <button
             type="button"
             className="hover:bg-gray-200 dark:hover:bg-[#3a3b3c] p-1.5 rounded-full transition cursor-pointer"
-            title="Tùy chọn"
+            title={isEn ? 'Options' : 'Tùy chọn'}
           >
             <MoreHorizontal className="w-4 h-4" />
           </button>
@@ -75,7 +79,7 @@ export const ActiveContactsWidget: React.FC<ActiveContactsWidgetProps> = ({
             type="text"
             value={contactSearch}
             onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Tìm bạn bè..."
+            placeholder={isEn ? 'Search friends...' : 'Tìm bạn bè...'}
             className="w-full bg-white dark:bg-[#3a3b3c] text-gray-900 dark:text-[#e4e6eb] placeholder-gray-400 dark:placeholder-[#b0b3b8] text-xs px-3 py-1.5 rounded-full border border-gray-200 dark:border-transparent focus:outline-none focus:ring-1 focus:ring-[#2d88ff]"
           />
         </div>
@@ -83,23 +87,23 @@ export const ActiveContactsWidget: React.FC<ActiveContactsWidgetProps> = ({
 
       {loading ? (
         <div className="text-center py-6 text-xs text-gray-400">
-          Đang tải danh sách bạn bè...
+          {isEn ? 'Loading friends...' : 'Đang tải danh sách bạn bè...'}
         </div>
       ) : contacts.length === 0 ? (
         <div className="p-4 bg-white dark:bg-[#242526] rounded-2xl border border-gray-200 dark:border-[#393a3b] text-center space-y-1.5">
           <UserX className="w-8 h-8 text-gray-300 dark:text-gray-600 mx-auto" />
           <p className="text-xs text-gray-700 dark:text-[#e4e6eb] font-semibold">
-            Chưa có người liên hệ
+            {isEn ? 'No contacts yet' : 'Chưa có người liên hệ'}
           </p>
           <p className="text-[11px] text-gray-400 dark:text-[#b0b3b8]">
-            Khi bạn kết bạn với người dùng khác trong hệ thống, họ sẽ xuất hiện tại đây.
+            {isEn ? 'When you become friends with other users, they will appear here.' : 'Khi bạn kết bạn với người dùng khác trong hệ thống, họ sẽ xuất hiện tại đây.'}
           </p>
         </div>
       ) : (
         <div className="space-y-0.5">
           {contacts.map((contact) => {
             const isOnline = Boolean(contact.online);
-            const tooltipText = formatActiveTooltip(isOnline, contact.lastActiveAt);
+            const tooltipText = formatActiveTooltip(isOnline, contact.lastActiveAt, isEn);
 
             return (
               <div

@@ -37,7 +37,7 @@ const actionLabel = (action?: string) =>
 
 const appealLabel = (status?: string) => {
   if (status === 'PENDING') return 'Đang chờ kiểm duyệt viên xem xét';
-  if (status === 'ACCEPTED') return 'Đã chấp nhận — bài viết đã được khôi phục';
+  if (status === 'ACCEPTED') return 'Đã chấp nhận, bài được khôi phục';
   if (status === 'REJECTED') return 'Đã bác bỏ';
   return 'Chưa kháng nghị';
 };
@@ -362,65 +362,75 @@ export const SupportInboxPage: React.FC<SupportInboxPageProps> = ({
                 displayedModeratedItems.map((item) => (
                   <article
                     key={item.postId}
-                    className="rounded-2xl border border-amber-200 dark:border-amber-900/40 bg-white dark:bg-[#242526] p-4 sm:p-5 shadow-xs"
+                    className="rounded-2xl border border-gray-200 dark:border-[#393a3b] bg-white dark:bg-[#242526] p-4 sm:p-5 shadow-xs space-y-3"
                   >
-                    <div className="flex items-start gap-3">
-                      <ShieldAlert className="mt-0.5 shrink-0 text-amber-500" size={22} />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <h3 className="text-sm font-bold text-gray-900 dark:text-white">
-                            {actionLabel(item.moderationAction)}
-                          </h3>
-                          <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
-                            item.appealStatus === 'ACCEPTED'
-                              ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
-                              : item.appealStatus === 'REJECTED'
-                              ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
-                              : 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
-                          }`}>
-                            {appealLabel(item.appealStatus)}
-                          </span>
-                        </div>
-                        <p className="mt-1 text-xs text-gray-600 dark:text-[#b0b3b8]">
-                          Lý do: {item.moderationReason || 'Nội dung đã bị kiểm duyệt'}
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <h3 className="text-sm font-bold text-gray-900 dark:text-white">{actionLabel(item.moderationAction)}</h3>
+                        <p className="mt-0.5 text-xs text-gray-500 dark:text-[#b0b3b8]">
+                          {item.moderationReason || 'Nội dung đã bị kiểm duyệt'}
+                          {item.updatedAt && ` · ${new Date(item.updatedAt).toLocaleString('vi-VN')}`}
                         </p>
-                        {item.updatedAt && (
-                          <p className="mt-0.5 text-[11px] text-gray-400">
-                            Cập nhật: {new Date(item.updatedAt).toLocaleString('vi-VN')}
-                          </p>
-                        )}
-                        <div className="mt-3 rounded-xl bg-gray-50 dark:bg-[#18191a] p-3 border border-gray-100 dark:border-[#393a3b]">
-                          <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-gray-400">
-                            Nội dung bài viết
-                          </p>
-                          <p className="whitespace-pre-wrap break-words text-xs text-gray-800 dark:text-[#e4e6eb]">
-                            {item.content || 'Nội dung bài viết không còn khả dụng.'}
-                          </p>
-                        </div>
+                      </div>
+                      <span
+                        className={`inline-flex items-center gap-1.5 shrink-0 text-xs font-semibold ${
+                          item.appealStatus === 'ACCEPTED'
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : item.appealStatus === 'REJECTED'
+                            ? 'text-rose-600 dark:text-rose-400'
+                            : item.appealStatus === 'PENDING'
+                            ? 'text-amber-600 dark:text-amber-400'
+                            : 'text-gray-500 dark:text-[#b0b3b8]'
+                        }`}
+                      >
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full ${
+                            item.appealStatus === 'ACCEPTED'
+                              ? 'bg-emerald-500'
+                              : item.appealStatus === 'REJECTED'
+                              ? 'bg-rose-500'
+                              : item.appealStatus === 'PENDING'
+                              ? 'bg-amber-500'
+                              : 'bg-gray-400'
+                          }`}
+                        />
+                        {appealLabel(item.appealStatus)}
+                      </span>
+                    </div>
+
+                    <p className="whitespace-pre-wrap break-words text-xs text-gray-800 dark:text-[#e4e6eb] border-l-2 border-gray-200 dark:border-[#4e4f50] pl-3 leading-relaxed">
+                      {item.content || 'Nội dung bài viết không còn khả dụng.'}
+                    </p>
+
+                    {(item.appealMessage || item.appealReviewNote) && (
+                      <div className="rounded-xl bg-gray-50 dark:bg-[#18191a] px-3.5 py-2.5 text-xs space-y-1">
                         {item.appealMessage && (
-                          <p className="mt-2 text-xs text-blue-600 dark:text-blue-400">
-                            Lý do bạn đã gửi: {item.appealMessage}
+                          <p className="text-gray-700 dark:text-[#e4e6eb]">
+                            <span className="font-semibold">Kháng nghị của bạn:</span> {item.appealMessage}
                           </p>
                         )}
                         {item.appealReviewNote && (
-                          <p className="mt-1 text-xs text-gray-600 dark:text-gray-300">
-                            Phản hồi kiểm duyệt: {item.appealReviewNote}
+                          <p className="text-gray-600 dark:text-[#b0b3b8]">
+                            <span className="font-semibold">Phản hồi:</span> {item.appealReviewNote}
                           </p>
                         )}
-                        {!item.appealStatus && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setSelectedPostId(item.postId);
-                              setAppealMessage('');
-                            }}
-                            className="mt-3 inline-flex items-center gap-1.5 rounded-xl bg-[#1877f2] px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-[#166fe5] cursor-pointer"
-                          >
-                            <RotateCcw size={14} /> Kháng nghị quyết định
-                          </button>
-                        )}
                       </div>
-                    </div>
+                    )}
+
+                    {!item.appealStatus && (
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedPostId(item.postId);
+                            setAppealMessage('');
+                          }}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#1877f2]/40 text-[#1877f2] hover:bg-[#1877f2]/10 text-xs font-semibold transition cursor-pointer"
+                        >
+                          <RotateCcw size={14} /> Kháng nghị quyết định
+                        </button>
+                      </div>
+                    )}
                   </article>
                 ))
               )}

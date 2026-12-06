@@ -9,9 +9,9 @@ import {
   Maximize2,
   Minimize2,
   Minus,
-  Sparkles,
 } from 'lucide-react';
 import { useCall } from '../../context/CallContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { UserAvatar } from '../common/UserAvatar';
 
 const CallTile: React.FC<{ stream: MediaStream; name: string; muted?: boolean; videoOff?: boolean }> = ({ stream, name, muted, videoOff }) => {
@@ -61,6 +61,8 @@ export const ActiveCallModal: React.FC = () => {
     setIsMinimized,
   } = useCall();
 
+  const { language } = useLanguage();
+  const isEn = language === 'en';
   const [isFullscreen, setIsFullscreen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const localVideoRef = useRef<HTMLVideoElement>(null);
@@ -262,14 +264,9 @@ export const ActiveCallModal: React.FC = () => {
                 {remoteUser?.name}
               </h3>
               <p className="text-sm text-gray-400 font-medium">
-                {callState === 'calling' && 'Đang đổ chuông...'}
-                {callState === 'connected' && (
-                  <span className="flex items-center space-x-1.5 text-blue-400">
-                    <Sparkles className="w-4 h-4 animate-spin" />
-                    <span>Đang kết nối âm thanh bảo mật P2P</span>
-                  </span>
-                )}
-                {callState === 'ended' && 'Cuộc gọi đã ngắt kết nối'}
+                {callState === 'calling' && (isEn ? 'Ringing...' : 'Đang đổ chuông...')}
+                {callState === 'connected' && (isEn ? 'On call' : 'Đang trong cuộc gọi')}
+                {callState === 'ended' && (isEn ? 'Call ended' : 'Cuộc gọi đã kết thúc')}
               </p>
             </div>
           )}

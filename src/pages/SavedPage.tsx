@@ -7,7 +7,7 @@ import { ChatBox, ChatUser } from '../components/chat/chat-box';
 import { Post } from '../types';
 import { useLanguage } from '../context/LanguageContext';
 import { postService } from '../services/api';
-import { Bookmark, FileQuestion, Loader2, CheckCircle2, Compass, Image, Video, Sparkles, Search, X, RefreshCw } from 'lucide-react';
+import { Bookmark, FileQuestion, Loader2, Compass, Image, Video, Sparkles, Search, X, RefreshCw } from 'lucide-react';
 
 interface SavedPageProps {
   activeNavTab: string;
@@ -331,16 +331,6 @@ export const SavedPage: React.FC<SavedPageProps> = ({
                 </div>
               )}
 
-              {!hasMore && posts.length > 0 && !loading && (
-                <div className="text-center py-8 text-xs text-gray-400 dark:text-[#b0b3b8] flex flex-col items-center justify-center space-y-1.5 select-none border-t border-gray-200/60 dark:border-[#393a3b]/60 mt-4 mb-8">
-                  <div className="w-8 h-8 rounded-full bg-green-50 dark:bg-green-950/40 flex items-center justify-center text-green-500">
-                    <CheckCircle2 className="w-5 h-5" />
-                  </div>
-                  <p className="font-semibold text-gray-700 dark:text-[#e4e6eb]">
-                    Bạn đã xem hết các bài viết đã lưu
-                  </p>
-                </div>
-              )}
             </div>
           )}
         </main>

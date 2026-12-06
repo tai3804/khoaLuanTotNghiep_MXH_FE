@@ -75,6 +75,8 @@ export interface FileCategory {
   label: string;
   /** màu nền + chữ của ô biểu tượng */
   tone: string;
+  /** Ô màu đặc có chữ đuôi tệp (loại ít gặp như .vpp); không có thì dùng biểu tượng lucide */
+  solid?: string;
   icon: 'pdf' | 'doc' | 'sheet' | 'slide' | 'archive' | 'code' | 'text' | 'image' | 'video' | 'audio' | 'design' | 'app' | 'file';
 }
 
@@ -92,7 +94,7 @@ const CATEGORIES: [string[], FileCategory][] = [
   [IMAGE_EXT.concat(['heic', 'tif', 'tiff', 'psd']), { label: 'Hình ảnh', tone: 'bg-pink-100 text-pink-600 dark:bg-pink-500/15 dark:text-pink-400', icon: 'image' }],
   [VIDEO_EXT.concat(['avi', 'wmv', 'flv']), { label: 'Video', tone: 'bg-fuchsia-100 text-fuchsia-600 dark:bg-fuchsia-500/15 dark:text-fuchsia-400', icon: 'video' }],
   [AUDIO_EXT, { label: 'Âm thanh', tone: 'bg-teal-100 text-teal-600 dark:bg-teal-500/15 dark:text-teal-400', icon: 'audio' }],
-  [['vpp', 'vsdx', 'drawio', 'fig', 'sketch', 'xd', 'ai', 'mdj', 'asta'], { label: 'Sơ đồ', tone: 'bg-indigo-100 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-400', icon: 'design' }],
+  [['vpp', 'vsdx', 'drawio', 'fig', 'sketch', 'xd', 'ai', 'mdj', 'asta'], { label: 'Sơ đồ', tone: 'bg-indigo-100 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-400', icon: 'design', solid: 'bg-indigo-500' }],
   [['exe', 'msi', 'apk', 'dmg', 'jar', 'deb'], { label: 'Ứng dụng', tone: 'bg-gray-200 text-gray-700 dark:bg-gray-500/20 dark:text-gray-300', icon: 'app' }],
 ];
 

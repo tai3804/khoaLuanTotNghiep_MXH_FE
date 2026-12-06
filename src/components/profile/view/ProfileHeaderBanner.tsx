@@ -177,7 +177,11 @@ export const ProfileHeaderBanner: React.FC<ProfileHeaderBannerProps> = ({
               <div className="pt-2 sm:pt-0 pb-1">
                 <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
                   <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 dark:text-[#e4e6eb] flex items-center space-x-2 tracking-tight">
-                    <span>{fullName}</span>
+                    {fullName ? (
+                      <span>{fullName}</span>
+                    ) : (
+                      <span className="inline-block h-8 w-48 rounded-lg bg-gray-200 dark:bg-[#3a3b3c] animate-pulse" aria-label="Đang tải" />
+                    )}
                     {isOwnProfile && (
                       <span className="inline-block w-2.5 h-2.5 rounded-full bg-green-500" title={isEn ? 'Active now' : 'Đang hoạt động'} />
                     )}

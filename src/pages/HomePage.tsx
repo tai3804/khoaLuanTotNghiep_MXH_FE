@@ -11,7 +11,7 @@ import { ChatBox, ChatUser } from '../components/chat/chat-box';
 import { Post } from '../types';
 import { useLanguage } from '../context/LanguageContext';
 import { useAuth } from '../context/AuthContext';
-import { Flame, Clock, Sparkles, RefreshCw, AlertTriangle, FileQuestion, Loader2, CheckCircle2 } from 'lucide-react';
+import { Flame, Clock, Sparkles, RefreshCw, AlertTriangle, FileQuestion, Loader2 } from 'lucide-react';
 import { SystemAnnouncementBanner } from '../components/common/SystemAnnouncementBanner';
 
 interface HomePageProps {
@@ -35,9 +35,6 @@ interface HomePageProps {
   hasMore?: boolean;
   loadingMore?: boolean;
   onLoadMore?: () => void;
-  /** Bảng tin đang gồm cả bài đã xem (mặc định chỉ có bài chưa xem). */
-  includeSeen?: boolean;
-  onShowSeen?: () => void;
 }
 
 export const HomePage: React.FC<HomePageProps> = ({
@@ -61,8 +58,6 @@ export const HomePage: React.FC<HomePageProps> = ({
   hasMore = false,
   loadingMore = false,
   onLoadMore,
-  includeSeen = false,
-  onShowSeen,
 }) => {
   const { t } = useLanguage();
   const { isAuthenticated, openLoginModal } = useAuth();
@@ -173,24 +168,6 @@ export const HomePage: React.FC<HomePageProps> = ({
                 <PostCardSkeleton key={i} withMedia={i !== 1} />
               ))}
             </div>
-          ) : posts.length === 0 && !includeSeen && !backendError ? (
-            <div className="bg-white dark:bg-[#242526] rounded-2xl p-8 text-center border border-gray-200 dark:border-[#393a3b] shadow-sm space-y-3">
-              <div className="w-12 h-12 rounded-full bg-green-50 dark:bg-green-950/40 flex items-center justify-center text-green-500 mx-auto">
-                <CheckCircle2 className="w-7 h-7" />
-              </div>
-              <h4 className="font-bold text-base text-gray-800 dark:text-[#e4e6eb]">Bạn đã xem hết bài viết mới</h4>
-              <p className="text-xs text-gray-500 dark:text-[#b0b3b8] max-w-sm mx-auto">
-                Chưa có bài viết nào chưa xem. Hãy quay lại sau hoặc xem lại những bài bạn đã xem.
-              </p>
-              {onShowSeen && (
-                <button
-                  onClick={onShowSeen}
-                  className="px-4 py-2 rounded-lg bg-[#1877f2] text-white text-xs font-bold hover:bg-[#166fe5] transition cursor-pointer"
-                >
-                  Xem lại bài đã xem
-                </button>
-              )}
-            </div>
           ) : posts.length === 0 ? (
             <div className="bg-white dark:bg-[#242526] rounded-2xl p-8 text-center border border-gray-200 dark:border-[#393a3b] shadow-sm space-y-3">
               <FileQuestion className="w-12 h-12 text-gray-400 mx-auto" />
@@ -217,24 +194,6 @@ export const HomePage: React.FC<HomePageProps> = ({
               {/* Loading More Indicator */}
               {loadingMore && <PostCardSkeleton withMedia />}
 
-              {/* End of Feed Message */}
-              {!hasMore && posts.length > 0 && !loading && (
-                <div className="text-center py-8 text-xs text-gray-400 dark:text-[#b0b3b8] flex flex-col items-center justify-center space-y-1.5 select-none border-t border-gray-200/60 dark:border-[#393a3b]/60 mt-4 mb-8">
-                  <div className="w-8 h-8 rounded-full bg-green-50 dark:bg-green-950/40 flex items-center justify-center text-green-500">
-                    <CheckCircle2 className="w-5 h-5" />
-                  </div>
-                  <p className="font-semibold text-gray-700 dark:text-[#e4e6eb]">Bạn đã xem hết bài viết mới nhất</p>
-                  <p className="text-[11px] text-gray-400 dark:text-[#8a8d91]">Hãy kết bạn thêm hoặc tạo bài viết mới để bảng tin thêm sôi động!</p>
-                  {!includeSeen && onShowSeen && (
-                    <button
-                      onClick={onShowSeen}
-                      className="mt-1 px-3 py-1.5 rounded-lg bg-gray-100 dark:bg-[#3a3b3c] text-gray-700 dark:text-[#e4e6eb] text-[11px] font-bold hover:bg-gray-200 dark:hover:bg-[#4e4f50] transition cursor-pointer"
-                    >
-                      Xem lại bài đã xem
-                    </button>
-                  )}
-                </div>
-              )}
             </>
           )}
         </main>

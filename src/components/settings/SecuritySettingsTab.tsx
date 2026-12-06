@@ -6,9 +6,12 @@ import {
   ActiveDevicesSection,
   MfaSecuritySection,
 } from './security-tab';
-import { Shield, Lock } from 'lucide-react';
+import { Lock } from 'lucide-react';
+import { useLanguage } from '../../context/LanguageContext';
 
 export const SecuritySettingsTab: React.FC = () => {
+  const { language } = useLanguage();
+  const isEn = language === 'en';
   const {
     devices,
     loadingDevices,
@@ -17,8 +20,11 @@ export const SecuritySettingsTab: React.FC = () => {
     confirmModal,
     setConfirmModal,
     isMfaEnabled,
+    mfaType,
+    mfaEmail,
+    setupMethod,
+    resendIn,
     mfaQrCode,
-    setMfaQrCode,
     mfaSecret,
     otpCode,
     setOtpCode,
@@ -32,6 +38,10 @@ export const SecuritySettingsTab: React.FC = () => {
     handleRevokeDevice,
     handleRevokeAllOthers,
     handleSetupMfa,
+    handleSetupEmailMfa,
+    handleResendEmailCode,
+    handleResendDisableCode,
+    resetSetup,
     handleEnableMfa,
     handleOpenDisableMfaModal,
     handleConfirmDisableMfa,
@@ -48,27 +58,35 @@ export const SecuritySettingsTab: React.FC = () => {
             </div>
             <div>
               <h2 className="text-xl font-black text-gray-900 dark:text-[#e4e6eb]">
-                Mật khẩu &amp; Bảo mật
+                {isEn ? 'Password & security' : 'Mật khẩu & Bảo mật'}
               </h2>
               <p className="text-xs text-gray-500 dark:text-[#b0b3b8]">
-                Bảo vệ tài khoản với xác thực 2 bước (2FA) và giám sát các thiết bị đăng nhập từ xa.
+                {isEn
+                  ? 'Protect your account with two-step verification and review devices signed in to it.'
+                  : 'Bảo vệ tài khoản với xác thực 2 bước (2FA) và giám sát các thiết bị đăng nhập từ xa.'}
               </p>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Primary Section 1: Multi-Factor Authentication (MFA / 2FA TOTP) */}
+      {/* Section 1: Xác thực 2 bước (ứng dụng Authenticator hoặc email) */}
       <MfaSecuritySection
         isMfaEnabled={isMfaEnabled}
+        mfaType={mfaType}
+        mfaEmail={mfaEmail}
+        setupMethod={setupMethod}
+        resendIn={resendIn}
         mfaQrCode={mfaQrCode}
-        setMfaQrCode={setMfaQrCode}
         mfaSecret={mfaSecret}
         otpCode={otpCode}
         setOtpCode={setOtpCode}
         mfaLoading={mfaLoading}
         mfaStatusMsg={mfaStatusMsg}
         handleSetupMfa={handleSetupMfa}
+        handleSetupEmailMfa={handleSetupEmailMfa}
+        handleResendEmailCode={handleResendEmailCode}
+        resetSetup={resetSetup}
         handleEnableMfa={handleEnableMfa}
         handleOpenDisableMfaModal={handleOpenDisableMfaModal}
       />
@@ -96,10 +114,22 @@ export const SecuritySettingsTab: React.FC = () => {
       {/* OTP Modal for Disabling 2FA */}
       <OtpModal
         isOpen={isDisableMfaModalOpen}
-        title="Xác nhận tắt 2FA"
-        description="Vui lòng nhập mã OTP 6 chữ số từ ứng dụng Authenticator để xác nhận tắt 2FA:"
-        confirmText="Xác nhận tắt"
-        cancelText="Hủy"
+        title={isEn ? 'Turn off two-step verification' : 'Xác nhận tắt xác thực 2 bước'}
+        description={
+          mfaType === 'EMAIL'
+            ? isEn
+              ? `Enter the 6-digit code we emailed to ${mfaEmail || 'you'} to turn off two-step verification:`
+              : `Nhập mã 6 số vừa được gửi tới ${mfaEmail || 'email của bạn'} để xác nhận tắt xác thực 2 bước:`
+            : isEn
+            ? 'Enter the 6-digit code from your authenticator app to turn off two-step verification:'
+            : 'Nhập mã 6 số từ ứng dụng Authenticator để xác nhận tắt xác thực 2 bước:'
+        }
+        confirmText={isEn ? 'Turn off' : 'Xác nhận tắt'}
+        cancelText={isEn ? 'Cancel' : 'Hủy'}
+        onResend={mfaType === 'EMAIL' ? handleResendDisableCode : undefined}
+        resendIn={resendIn}
+        resendText={isEn ? 'Resend code' : 'Gửi lại mã'}
+        resendWaitText={(s) => (isEn ? `Resend code in ${s}s` : `Gửi lại mã sau ${s}s`)}
         loading={disableMfaLoading}
         error={disableMfaError}
         onConfirm={handleConfirmDisableMfa}
