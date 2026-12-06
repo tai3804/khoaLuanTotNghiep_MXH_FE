@@ -11,6 +11,8 @@ import { withoutHiddenPosts } from '../utils/hiddenPosts';
 import { SeenTracker } from '../components/post/SeenTracker';
 import { FileQuestion, Loader2, PlaySquare } from 'lucide-react';
 import { WatchFilterBar, WatchTabType } from '../components/watch/WatchFilterBar';
+import type { PagedPostsResponse } from '../services/postService';
+import { peekPrefetch, rememberPrefetch } from '../services/prefetch';
 
 interface WatchPageProps {
   activeNavTab: string;
@@ -38,23 +40,26 @@ export const WatchPage: React.FC<WatchPageProps> = ({
   const { t } = useLanguage();
   const observerRef = useRef<HTMLDivElement | null>(null);
 
-  const [posts, setPosts] = useState<Post[]>([]);
-  const [loading, setLoading] = useState(true);
+  // Có dữ liệu tải trước thì hiện ngay, API vẫn được gọi lại ngầm để làm mới
+  const warm = peekPrefetch<PagedPostsResponse>('watch');
+  const [posts, setPosts] = useState<Post[]>(() => (warm ? withoutHiddenPosts(warm.posts) : []));
+  const [loading, setLoading] = useState(!warm);
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(true);
-  const [cursor, setCursor] = useState<string | null>(null);
+  const [cursor, setCursor] = useState<string | null>(warm?.nextCursor || null);
   const [activeWatchTab, setActiveWatchTab] = useState<'for_you' | 'trending' | 'recent'>('for_you');
   const [searchTerm, setSearchTerm] = useState('');
 
   const fetchWatchFeed = async (isLoadMore = false) => {
     if (isLoadMore) {
       setLoadingMore(true);
-    } else {
+    } else if (posts.length === 0) {
       setLoading(true);
     }
 
     try {
       const res = await postService.getWatchFeed(1, 10, isLoadMore ? cursor : null);
+      if (!isLoadMore && res.posts.length > 0) rememberPrefetch('watch', res);
       // Video người dùng đã chọn "Ẩn bài viết" cũng không hiện lại ở trang Video
       const visible = withoutHiddenPosts(res.posts);
       if (isLoadMore) {
@@ -76,8 +81,6 @@ export const WatchPage: React.FC<WatchPageProps> = ({
   };
 
   useEffect(() => {
-    setPosts([]);
-    setCursor(null);
     setHasMore(true);
     fetchWatchFeed();
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -47,6 +47,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onGoHome }) => {
               {/* Header: Logo, Title, Subtitle */}
               <AuthCardHeader
                 isMfa={data.mfaRequired}
+                mfaType={data.mfaType}
                 isForgotPassword={data.isForgotPasswordMode}
                 isLogin={data.isLoginMode}
                 forgotStep={data.forgotStep}

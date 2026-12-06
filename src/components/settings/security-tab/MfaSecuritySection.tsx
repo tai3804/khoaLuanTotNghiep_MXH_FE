@@ -113,7 +113,9 @@ export const MfaSecuritySection: React.FC<MfaSecuritySectionProps> = ({
   const methodName =
     mfaType === 'EMAIL'
       ? isEn ? 'Email code' : 'Mã qua email'
-      : isEn ? 'Authenticator app' : 'Ứng dụng Authenticator';
+      : mfaType === 'TOTP'
+      ? isEn ? 'Authenticator app' : 'Ứng dụng Authenticator'
+      : isEn ? 'Two-step verification is on' : 'Xác thực 2 bước đang bật'; // chưa biết phương thức: không đoán
 
   return (
     <div className="rounded-2xl border border-gray-200 dark:border-[#393a3b] bg-white dark:bg-[#242526] p-5 shadow-xs space-y-4">
@@ -184,9 +186,13 @@ export const MfaSecuritySection: React.FC<MfaSecuritySectionProps> = ({
                   ? isEn
                     ? `Codes are sent to ${mfaEmail || 'your email'}`
                     : `Mã được gửi tới ${mfaEmail || 'email của bạn'}`
+                  : mfaType === 'TOTP'
+                  ? isEn
+                    ? 'Use the 6-digit code from your app'
+                    : 'Dùng mã 6 số trong ứng dụng của bạn'
                   : isEn
-                  ? 'Use the 6-digit code from your app'
-                  : 'Dùng mã 6 số trong ứng dụng của bạn'}
+                  ? 'Loading details...'
+                  : 'Đang tải thông tin...'}
               </p>
             </div>
           </div>

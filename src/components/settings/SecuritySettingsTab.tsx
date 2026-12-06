@@ -15,6 +15,7 @@ export const SecuritySettingsTab: React.FC = () => {
   const {
     devices,
     loadingDevices,
+    devicesError,
     revokingId,
     revokingAll,
     confirmModal,
@@ -95,6 +96,7 @@ export const SecuritySettingsTab: React.FC = () => {
       <ActiveDevicesSection
         devices={devices}
         loadingDevices={loadingDevices}
+        devicesError={devicesError}
         revokingId={revokingId}
         revokingAll={revokingAll}
         fetchDevices={fetchDevices}

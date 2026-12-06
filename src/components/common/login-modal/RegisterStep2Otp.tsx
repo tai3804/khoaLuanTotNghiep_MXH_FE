@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import { useLanguage } from '../../../context/LanguageContext';
 import { ArrowRight, RotateCw, Edit3, ShieldCheck } from 'lucide-react';
 import { OtpInputField, AuthSubmitButton } from './ui';
@@ -24,19 +24,9 @@ export const RegisterStep2Otp: React.FC<RegisterStep2OtpProps> = ({
 }) => {
   const { language } = useLanguage();
   const isEn = language === 'en';
-  const [cooldown, setCooldown] = useState(60);
-
-  useEffect(() => {
-    if (cooldown <= 0) return;
-    const timer = setInterval(() => {
-      setCooldown((prev) => prev - 1);
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [cooldown]);
-
+  // Thời gian chờ do BE quyết định (3 lần gửi đầu miễn phí), FE chỉ hiển thị lỗi BE trả về.
   const handleResend = () => {
-    if (cooldown > 0 || loading) return;
-    setCooldown(60);
+    if (loading) return;
     onResendOtp();
   };
 
@@ -86,12 +76,12 @@ export const RegisterStep2Otp: React.FC<RegisterStep2OtpProps> = ({
         <button
           type="button"
           tabIndex={3}
-          disabled={cooldown > 0 || loading}
+          disabled={loading}
           onClick={handleResend}
           className="flex items-center space-x-1.5 font-semibold text-[#1877f2] dark:text-[#4599ff] hover:underline disabled:opacity-50 disabled:no-underline transition cursor-pointer"
         >
           <RotateCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-          <span>{cooldown > 0 ? (isEn ? `Resend in (${cooldown}s)` : `Gửi lại sau (${cooldown}s)`) : (isEn ? 'Resend OTP' : 'Gửi lại mã OTP')}</span>
+          <span>{isEn ? 'Resend OTP' : 'Gửi lại mã OTP'}</span>
         </button>
       </div>
 

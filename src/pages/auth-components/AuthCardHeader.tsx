@@ -4,6 +4,7 @@ import { useLanguage } from '../../context/LanguageContext';
 
 interface AuthCardHeaderProps {
   isMfa: boolean;
+  mfaType?: string;
   isForgotPassword: boolean;
   isLogin: boolean;
   forgotStep?: 1 | 2;
@@ -13,6 +14,7 @@ interface AuthCardHeaderProps {
 
 export const AuthCardHeader: React.FC<AuthCardHeaderProps> = ({
   isMfa,
+  mfaType,
   isForgotPassword,
   isLogin,
   forgotStep = 1,
@@ -29,6 +31,7 @@ export const AuthCardHeader: React.FC<AuthCardHeaderProps> = ({
   };
 
   const getSubheading = () => {
+    if (isMfa && mfaType === 'EMAIL') return isEn ? 'Enter the 6-digit code we sent to your email' : 'Vui lòng nhập mã 6 chữ số đã gửi tới email của bạn';
     if (isMfa) return isEn ? 'Enter the 6-digit security code from your authenticator app' : 'Vui lòng nhập mã bảo mật 6 chữ số từ ứng dụng xác thực';
     if (isForgotPassword) {
       return forgotStep === 1

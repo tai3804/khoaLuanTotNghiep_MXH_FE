@@ -17,7 +17,7 @@ interface MfaVerificationFormProps {
   onCancel: () => void;
 }
 
-const RESEND_SECONDS = 60;
+const RESEND_SECONDS = 30;
 
 export const MfaVerificationForm: React.FC<MfaVerificationFormProps> = ({
   mfaType = 'TOTP',
@@ -103,9 +103,10 @@ export const MfaVerificationForm: React.FC<MfaVerificationFormProps> = ({
         <span>{hint}</span>
       </div>
 
-      {(errorMessage || resendError) && (
+      {/* Lỗi xác minh đã được trang cha hiển thị ở phía trên, ở đây chỉ hiện lỗi gửi lại mã */}
+      {resendError && (
         <div className="p-3 bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-900/60 text-red-600 dark:text-red-400 text-xs rounded-xl font-medium">
-          {resendError || errorMessage}
+          {resendError}
         </div>
       )}
 

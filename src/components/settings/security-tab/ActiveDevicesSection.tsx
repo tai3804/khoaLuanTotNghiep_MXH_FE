@@ -4,6 +4,7 @@ import { Smartphone, Laptop, Globe, Trash2, RefreshCw, LogOut, ShieldCheck } fro
 interface ActiveDevicesSectionProps {
   devices: any[];
   loadingDevices: boolean;
+  devicesError?: string | null;
   revokingId: string | null;
   revokingAll: boolean;
   fetchDevices: () => void;
@@ -14,6 +15,7 @@ interface ActiveDevicesSectionProps {
 export const ActiveDevicesSection: React.FC<ActiveDevicesSectionProps> = ({
   devices,
   loadingDevices,
+  devicesError,
   revokingId,
   revokingAll,
   fetchDevices,
@@ -79,6 +81,13 @@ export const ActiveDevicesSection: React.FC<ActiveDevicesSectionProps> = ({
       {loadingDevices ? (
         <div className="py-8 text-center text-xs text-gray-400 dark:text-[#8a8d91]">
           Đang tải danh sách thiết bị đăng nhập...
+        </div>
+      ) : devicesError && devices.length === 0 ? (
+        <div className="p-4 bg-red-50 dark:bg-red-950/30 rounded-xl text-center text-xs text-red-600 dark:text-red-300">
+          {devicesError}{' '}
+          <button type="button" onClick={() => fetchDevices()} className="font-bold underline cursor-pointer">
+            Thử lại
+          </button>
         </div>
       ) : devices.length === 0 ? (
         <div className="p-4 bg-gray-50 dark:bg-[#3a3b3c]/40 rounded-xl text-center text-xs text-gray-400 dark:text-[#8a8d91]">

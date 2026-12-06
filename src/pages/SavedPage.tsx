@@ -8,6 +8,7 @@ import { Post } from '../types';
 import { useLanguage } from '../context/LanguageContext';
 import { postService } from '../services/api';
 import { Bookmark, FileQuestion, Loader2, Compass, Image, Video, Sparkles, Search, X, RefreshCw } from 'lucide-react';
+import { peekPrefetch, rememberPrefetch } from '../services/prefetch';
 
 interface SavedPageProps {
   activeNavTab: string;
@@ -35,23 +36,25 @@ export const SavedPage: React.FC<SavedPageProps> = ({
   const { t } = useLanguage();
   const observerRef = useRef<HTMLDivElement | null>(null);
 
-  const [posts, setPosts] = useState<Post[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
+  const warm = peekPrefetch<Post[]>('saved');
+  const [posts, setPosts] = useState<Post[]>(() => warm ?? []);
+  const [loading, setLoading] = useState<boolean>(!warm);
   const [loadingMore, setLoadingMore] = useState<boolean>(false);
   const [page, setPage] = useState<number>(1);
-  const [hasMore, setHasMore] = useState<boolean>(false);
+  const [hasMore, setHasMore] = useState<boolean>(() => (warm?.length ?? 0) >= 15);
   const [mediaFilter, setMediaFilter] = useState<'all' | 'image' | 'video'>('all');
   const [searchTerm, setSearchTerm] = useState('');
 
   const fetchSavedPosts = useCallback(async (pageNum = 1, isLoadMore = false) => {
     if (isLoadMore) {
       setLoadingMore(true);
-    } else {
+    } else if (!peekPrefetch('saved')) {
       setLoading(true);
     }
 
     try {
       const fetched = await postService.getSavedPosts(pageNum, 15);
+      if (!isLoadMore) rememberPrefetch('saved', fetched);
       if (isLoadMore) {
         setPosts((prev) => {
           const existingIds = new Set(prev.map((p) => p.id));

@@ -14,11 +14,22 @@ import {
 import { SupportInboxItem } from '../components/support-inbox/SupportInboxItem';
 import { SupportInboxEmpty } from '../components/support-inbox/SupportInboxEmpty';
 import { SupportInboxAppealModal } from '../components/support-inbox/SupportInboxAppealModal';
+import { peekPrefetch } from '../services/prefetch';
 
 // Module-level in-memory cache to prevent infinite spinning & redundant fetching
 let cachedSupportReports: SubmittedReport[] = [];
 let cachedModeratedAppeals: any[] = [];
 let hasFetchedSupportOnce = false;
+
+// Dữ liệu tải trước lúc đăng nhập (nếu có) được dùng làm giá trị ban đầu
+const takeWarmSupportData = () => {
+  const warm = peekPrefetch<{ reports: SubmittedReport[]; appeals: any[] }>('support-inbox');
+  if (warm && !hasFetchedSupportOnce && cachedSupportReports.length === 0 && cachedModeratedAppeals.length === 0) {
+    cachedSupportReports = Array.isArray(warm.reports) ? warm.reports : [];
+    cachedModeratedAppeals = Array.isArray(warm.appeals) ? warm.appeals : [];
+    hasFetchedSupportOnce = true;
+  }
+};
 
 interface SupportInboxPageProps {
   activeNavTab: string;
@@ -53,6 +64,7 @@ export const SupportInboxPage: React.FC<SupportInboxPageProps> = ({
   activeChatUser,
   setActiveChatUser,
 }) => {
+  takeWarmSupportData();
   const [inboxTab, setInboxTab] = useState<'reports' | 'appeals'>('reports');
   const [reports, setReports] = useState<SubmittedReport[]>(() => cachedSupportReports);
   const [loading, setLoading] = useState<boolean>(!hasFetchedSupportOnce && cachedSupportReports.length === 0);
@@ -72,7 +84,7 @@ export const SupportInboxPage: React.FC<SupportInboxPageProps> = ({
 
   const loadReports = async () => {
     try {
-      setLoading(true);
+      if (cachedSupportReports.length === 0) setLoading(true);
       const data = await reportService.getMyReports();
       cachedSupportReports = Array.isArray(data) ? data : [];
       setReports(cachedSupportReports);
@@ -85,7 +97,7 @@ export const SupportInboxPage: React.FC<SupportInboxPageProps> = ({
   };
 
   const loadModeratedPosts = async () => {
-    setModeratedLoading(true);
+    if (cachedModeratedAppeals.length === 0) setModeratedLoading(true);
     try {
       const response = await postService.getMyModerationAppeals();
       cachedModeratedAppeals = Array.isArray(response) ? response : [];

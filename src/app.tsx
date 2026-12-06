@@ -9,6 +9,7 @@ import { useSystemConfig } from './context/SystemConfigContext';
 import { MaintenanceScreen } from './components/common/MaintenanceScreen';
 import { postService } from './services/api';
 import { chatService } from './services/chatService';
+import { clearPrefetch, warmPages } from './services/prefetch';
 import { websocketService } from './services/websocket';
 import type { FeedMode } from './services/postService';
 import { isPostHidden } from './utils/hiddenPosts';
@@ -105,6 +106,17 @@ export const App: React.FC = () => {
   };
 
   // Real-time synchronization of active chat popups presence
+  // Tải trước các trang chính (Video, Bạn bè, Nhóm, Đã lưu, Hỗ trợ, Cài đặt...) để bấm vào là hiện ngay
+  useEffect(() => {
+    if (!isAuthenticated || !user?.id) {
+      clearPrefetch();
+      return;
+    }
+    const professional = Boolean((user as any)?.isProfessionalMode || localStorage.getItem('prof_mode_enabled') === 'true');
+    const timer = window.setTimeout(() => warmPages(String(user.id), { professional }), 1500);
+    return () => window.clearTimeout(timer);
+  }, [isAuthenticated, user?.id]);
+
   useEffect(() => {
     const handlePresence = (e: any) => {
       const detail = e.detail;

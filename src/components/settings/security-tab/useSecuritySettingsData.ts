@@ -3,6 +3,7 @@ import { useToast } from '../../../context/ToastContext';
 import { useAuth } from '../../../context/AuthContext';
 import { authService } from '../../../services/api';
 import { useLanguage } from '../../../context/LanguageContext';
+import { peekPrefetch, rememberPrefetch } from '../../../services/prefetch';
 
 export type MfaMethod = 'TOTP' | 'EMAIL';
 
@@ -13,7 +14,8 @@ export const useSecuritySettingsData = () => {
   const isEn = language === 'en';
 
   // Security & Devices States
-  const [devices, setDevices] = useState<any[]>([]);
+  const warm = peekPrefetch<{ devices: any[]; mfa: { enabled: boolean; type: 'NONE' | MfaMethod; email: string } }>('security');
+  const [devices, setDevices] = useState<any[]>(() => warm?.devices ?? []);
   const [loadingDevices, setLoadingDevices] = useState(false);
   const [revokingId, setRevokingId] = useState<string | null>(null);
   const [revokingAll, setRevokingAll] = useState(false);
@@ -32,10 +34,10 @@ export const useSecuritySettingsData = () => {
   // MFA 2FA States (trạng thái thật lấy từ máy chủ, sessionStorage chỉ để hiển thị ngay khi tải trang)
   const storageKey = `mfa_enabled_${user?.id || user?.email || 'me'}`;
   const [isMfaEnabled, setIsMfaEnabled] = useState<boolean>(() => {
-    return sessionStorage.getItem(storageKey) === 'true';
+    return warm ? Boolean(warm.mfa?.enabled) : sessionStorage.getItem(storageKey) === 'true';
   });
-  const [mfaType, setMfaType] = useState<'NONE' | MfaMethod>('NONE');
-  const [mfaEmail, setMfaEmail] = useState('');
+  const [mfaType, setMfaType] = useState<'NONE' | MfaMethod>(() => (warm?.mfa?.enabled ? warm.mfa.type : 'NONE'));
+  const [mfaEmail, setMfaEmail] = useState(() => warm?.mfa?.email ?? '');
   const [setupMethod, setSetupMethod] = useState<MfaMethod | null>(null);
   const [mfaQrCode, setMfaQrCode] = useState<string | null>(null);
   const [mfaSecret, setMfaSecret] = useState<string | null>(null);
@@ -48,7 +50,7 @@ export const useSecuritySettingsData = () => {
   const [resendIn, setResendIn] = useState(0);
   const cooldownTimer = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const startCooldown = (seconds = 60) => {
+  const startCooldown = (seconds = 30) => {
     if (cooldownTimer.current) clearInterval(cooldownTimer.current);
     setResendIn(seconds);
     cooldownTimer.current = setInterval(() => {
@@ -73,25 +75,35 @@ export const useSecuritySettingsData = () => {
 
   const errMsg = (err: any, fallback: string) => err?.response?.data?.message || fallback;
 
-  const fetchDevices = async () => {
-    setLoadingDevices(true);
+  const [devicesError, setDevicesError] = useState<string | null>(null);
+
+  const loadDevices = async (force: boolean) => {
+    if (!peekPrefetch('security')) setLoadingDevices(true);
+    setDevicesError(null);
     try {
-      const devList = await authService.getDevices();
+      const devList = await authService.getDevices(force);
       setDevices(devList);
-    } catch (err) {
+      rememberPrefetch('security', { devices: devList, mfa: peekPrefetch<any>('security')?.mfa });
+    } catch (err: any) {
       console.error('Failed to load devices:', err);
+      // Không hiện thông điệp kỹ thuật của máy chủ cho người dùng
+      setDevicesError(isEn ? 'Could not load the device list. Please try again.' : 'Chưa tải được danh sách thiết bị. Vui lòng thử lại sau ít giây.');
     } finally {
       setLoadingDevices(false);
     }
   };
 
+  // Nút làm mới và sau khi thu hồi: bỏ qua bộ nhớ đệm
+  const fetchDevices = () => loadDevices(true);
+
   useEffect(() => {
-    fetchDevices();
+    loadDevices(false);
     authService
       .getMfaStatus()
       .then((st) => {
         applyStatus(Boolean(st?.enabled), (st?.type as 'NONE' | MfaMethod) || 'NONE');
         setMfaEmail(st?.email || '');
+        rememberPrefetch('security', { devices: peekPrefetch<any>('security')?.devices ?? [], mfa: st });
       })
       .catch(() => {});
     return () => {
@@ -297,6 +309,7 @@ export const useSecuritySettingsData = () => {
   return {
     devices,
     loadingDevices,
+    devicesError,
     revokingId,
     revokingAll,
     confirmModal,
