@@ -2,6 +2,7 @@ import axios, { AxiosInstance, InternalAxiosRequestConfig } from 'axios';
 import { store } from '../store/store';
 import { clearAuth } from '../store/slices/authSlice';
 import { refreshAccessToken } from './tokenRefresh';
+import { API_TIMEOUT_MS, UPLOAD_TIMEOUT_MS } from '../constants/api';
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api/v1';
 
@@ -11,7 +12,7 @@ const ACCOUNT_LOCKED_CODE = 40320;
 export const api: AxiosInstance = axios.create({
   baseURL: BASE_URL,
   withCredentials: true,
-  timeout: 10000,
+  timeout: API_TIMEOUT_MS,
   headers: {
     'Content-Type': 'application/json',
   },
@@ -33,6 +34,10 @@ api.interceptors.request.use(
     const token = store.getState().auth.accessToken;
     if (token) {
       setAuthHeader(config, token);
+    }
+    // Gửi file (ảnh, video, tệp chat) lâu hơn nhiều so với 10 giây mặc định, nhất là qua Cloudflare Tunnel
+    if (config.data instanceof FormData && config.timeout === api.defaults.timeout) {
+      config.timeout = UPLOAD_TIMEOUT_MS;
     }
     return config;
   },
