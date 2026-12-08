@@ -10,6 +10,7 @@ import { PostSchedulePicker } from '../../profile/professional/scheduler/PostSch
 
 import { CreatePollForm, PollDraft } from './CreatePollForm';
 import { BarChart2 } from 'lucide-react';
+import { useLanguage } from '../../../context/LanguageContext';
 
 interface CreatePostFormProps {
   user: any;
@@ -70,6 +71,7 @@ export const CreatePostForm: React.FC<CreatePostFormProps> = ({
   pollDraft,
   setPollDraft,
 }) => {
+  const { language } = useLanguage();
   const [showAiAssistant, setShowAiAssistant] = useState(false);
   const [showSchedulePicker, setShowSchedulePicker] = useState(false);
   const [cursorPos, setCursorPos] = useState<number | null>(null);
@@ -167,7 +169,9 @@ export const CreatePostForm: React.FC<CreatePostFormProps> = ({
           }}
           placeholder={`${t('whatsOnYourMind') || 'Bạn đang nghĩ gì thế'}, ${
             user?.fullName || user?.username || ''
-          }? (Gõ @ để gắn thẻ bạn bè, # để thêm hashtag)`}
+          }? ${
+            language === 'en' ? '(Type @ to tag friends, # to add a hashtag)' : '(Gõ @ để gắn thẻ bạn bè, # để thêm hashtag)'
+          }`}
           rows={4}
           className="w-full bg-transparent text-gray-900 dark:text-[#e4e6eb] text-sm focus:outline-none resize-none placeholder-gray-400 dark:placeholder-[#b0b3b8] leading-relaxed"
           autoFocus

@@ -1,6 +1,8 @@
 import React from 'react';
-import { BarChart3, TrendingUp, Sparkles, Smile, Lightbulb } from 'lucide-react';
+import { BarChart3 } from 'lucide-react';
 import { UseCreatePostAiReturn } from './types';
+import { useLanguage } from '../../../../context/LanguageContext';
+import { AI_CARD_CLASS, ActionButton, FieldLabel, Hint } from './ui';
 
 type AiPostAnalyzerTabProps = Pick<
   UseCreatePostAiReturn,
@@ -15,87 +17,72 @@ export const AiPostAnalyzerTab: React.FC<AiPostAnalyzerTabProps> = ({
   handleAnalyze,
   hasContent,
 }) => {
+  const { language } = useLanguage();
+  const isEn = language === 'en';
+
+  const score = analysisResult?.engagementScore ?? 0;
+  const scoreLabel =
+    score >= 80 ? (isEn ? 'Very high' : 'Rất cao') : score >= 65 ? (isEn ? 'Good' : 'Khá tốt') : isEn ? 'Average' : 'Trung bình';
+  const sentimentLabel =
+    analysisResult?.sentiment === 'POSITIVE'
+      ? isEn ? 'Positive' : 'Tích cực'
+      : analysisResult?.sentiment === 'NEGATIVE'
+      ? isEn ? 'Negative' : 'Tiêu cực'
+      : isEn ? 'Neutral' : 'Trung tính';
+
   return (
     <div className="space-y-3">
-      <div className="p-3 bg-amber-50/50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/40 rounded-lg text-xs text-amber-900 dark:text-amber-200 space-y-1">
-        <p className="font-semibold flex items-center space-x-1">
-          <TrendingUp className="w-3.5 h-3.5 text-amber-600" />
-          <span>Tối ưu hóa lượt tương tác & cảm xúc bài viết:</span>
-        </p>
-        <p className="text-[11px] text-gray-600 dark:text-gray-400 leading-normal">
-          AI sẽ phân tích cảm xúc (sentiment), ước tính mức độ hấp dẫn (engagement score) và đưa ra các mẹo cụ thể để bài viết nhận được nhiều tương tác nhất.
-        </p>
-      </div>
+      <Hint>
+        {isEn
+          ? 'AI reads the mood of your post, estimates its engagement and suggests improvements.'
+          : 'AI nhận định cảm xúc của bài viết, ước tính mức độ tương tác và gợi ý cách cải thiện.'}
+        {!hasContent && (isEn ? ' Write something first.' : ' Hãy nhập nội dung bài viết trước.')}
+      </Hint>
 
-      <button
-        type="button"
-        disabled={isAnalyzing || !hasContent}
+      <ActionButton
+        icon={BarChart3}
+        label={isEn ? 'Analyze post' : 'Phân tích bài viết'}
+        loadingLabel={isEn ? 'Analyzing...' : 'Đang phân tích...'}
+        loading={isAnalyzing}
+        disabled={!hasContent}
         onClick={handleAnalyze}
-        className="w-full py-2 bg-gradient-to-r from-amber-600 to-orange-600 hover:from-amber-700 hover:to-orange-700 text-white rounded-lg text-xs font-bold flex items-center justify-center space-x-1.5 shadow-sm transition disabled:opacity-60 cursor-pointer"
-      >
-        <BarChart3 className="w-3.5 h-3.5" />
-        <span>{isAnalyzing ? 'AI đang phân tích độ lan tỏa...' : 'Phân tích tiềm năng tương tác bài viết'}</span>
-      </button>
+      />
 
       {analysisResult && (
-        <div className="p-3.5 bg-white dark:bg-[#2b2d2f] border border-gray-200 dark:border-gray-700 rounded-xl space-y-3 text-xs">
-          {/* Header Stats */}
-          <div className="grid grid-cols-2 gap-2">
-            <div className="p-2.5 rounded-lg bg-gray-50 dark:bg-[#343537] border border-gray-100 dark:border-gray-700 flex flex-col">
-              <span className="text-[11px] text-gray-500 dark:text-gray-400 font-medium">
-                Điểm tương tác dự kiến
+        <div className={`${AI_CARD_CLASS} p-3 space-y-3`}>
+          <div>
+            <div className="flex items-baseline justify-between gap-2">
+              <span className="text-xs font-semibold text-gray-600 dark:text-[#b0b3b8]">
+                {isEn ? 'Estimated engagement' : 'Mức tương tác dự kiến'}
               </span>
-              <div className="flex items-center space-x-1.5 mt-1">
-                <span className="text-xl font-black text-amber-600 dark:text-amber-400">
-                  {analysisResult.engagementScore}/100
-                </span>
-                <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 font-bold">
-                  {analysisResult.engagementScore >= 80 ? 'Rất cao 🔥' : analysisResult.engagementScore >= 65 ? 'Khá tốt 👍' : 'Trung bình ⚡'}
-                </span>
-              </div>
+              <span className="text-[13px] font-bold text-gray-900 dark:text-[#e4e6eb]">
+                {score}/100 · {scoreLabel}
+              </span>
             </div>
-
-            <div className="p-2.5 rounded-lg bg-gray-50 dark:bg-[#343537] border border-gray-100 dark:border-gray-700 flex flex-col">
-              <span className="text-[11px] text-gray-500 dark:text-gray-400 font-medium">
-                Cảm xúc chủ đạo
-              </span>
-              <div className="flex items-center space-x-1.5 mt-1">
-                <Smile className="w-4 h-4 text-emerald-500" />
-                <span className="font-bold text-gray-800 dark:text-gray-200 text-xs">
-                  {analysisResult.sentiment === 'POSITIVE'
-                    ? 'Tích cực'
-                    : analysisResult.sentiment === 'NEGATIVE'
-                    ? 'Trầm lắng'
-                    : 'Trung tính'}
-                </span>
-              </div>
+            <div className="mt-1.5 h-1.5 rounded-full bg-gray-100 dark:bg-[#3a3b3c] overflow-hidden">
+              <div className="h-full rounded-full bg-[#1877f2]" style={{ width: `${Math.min(100, Math.max(0, score))}%` }} />
             </div>
           </div>
 
-          {/* Vibe badge */}
-          {analysisResult.vibe && (
-            <div className="flex items-center space-x-2 text-xs">
-              <span className="text-gray-500 dark:text-gray-400 font-medium">Vibe bài viết:</span>
-              <span className="px-2.5 py-0.5 rounded-full bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 font-semibold border border-blue-200 dark:border-blue-800 flex items-center space-x-1">
-                <Sparkles className="w-3 h-3 text-blue-500" />
-                <span>{analysisResult.vibe}</span>
-              </span>
+          <dl className="text-[13px] space-y-1">
+            <div className="flex justify-between gap-3">
+              <dt className="text-gray-500 dark:text-[#b0b3b8]">{isEn ? 'Sentiment' : 'Cảm xúc'}</dt>
+              <dd className="font-semibold text-gray-800 dark:text-[#e4e6eb] text-right">{sentimentLabel}</dd>
             </div>
-          )}
+            {analysisResult.vibe && (
+              <div className="flex justify-between gap-3">
+                <dt className="text-gray-500 dark:text-[#b0b3b8]">{isEn ? 'Vibe' : 'Sắc thái'}</dt>
+                <dd className="font-semibold text-gray-800 dark:text-[#e4e6eb] text-right">{analysisResult.vibe}</dd>
+              </div>
+            )}
+          </dl>
 
-          {/* Suggestions List */}
-          {analysisResult.suggestions && analysisResult.suggestions.length > 0 && (
-            <div className="space-y-1.5 pt-2 border-t border-gray-100 dark:border-gray-700">
-              <p className="font-bold text-gray-700 dark:text-gray-300 flex items-center space-x-1 text-[11px]">
-                <Lightbulb className="w-3.5 h-3.5 text-amber-500" />
-                <span>Gợi ý để bài viết viral hơn:</span>
-              </p>
-              <ul className="space-y-1 pl-1">
-                {analysisResult.suggestions.map((sug, i) => (
-                  <li key={i} className="text-[11px] text-gray-600 dark:text-gray-400 flex items-start space-x-1.5">
-                    <span className="text-amber-500 font-bold">•</span>
-                    <span>{sug}</span>
-                  </li>
+          {analysisResult.suggestions?.length > 0 && (
+            <div className="pt-2 border-t border-gray-100 dark:border-[#393a3b]">
+              <FieldLabel>{isEn ? 'How to improve' : 'Gợi ý cải thiện'}</FieldLabel>
+              <ul className="list-disc pl-4 space-y-1 text-xs leading-relaxed text-gray-700 dark:text-[#d0d3d8]">
+                {analysisResult.suggestions.map((suggestion, i) => (
+                  <li key={i}>{suggestion}</li>
                 ))}
               </ul>
             </div>
