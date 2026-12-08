@@ -11,6 +11,7 @@ import { CreateCommunityGroupModal } from '../components/groups/CreateCommunityG
 import { Skeleton } from '../components/common/Skeleton';
 import { useAuth } from '../context/AuthContext';
 import { groupService, GroupResponse } from '../services/groupService';
+import { peekPrefetch, rememberPrefetch } from '../services/prefetch';
 
 interface GroupsPageProps {
   activeNavTab: string;
@@ -30,10 +31,11 @@ export const GroupsPage: React.FC<GroupsPageProps> = (props) => {
   const [showCreateModal, setShowCreateModal] = useState(false);
 
   // Nhóm mình tham gia + số lời mời: dùng chung cho thanh bên, thẻ mobile và bảng feed
-  const [joined, setJoined] = useState<GroupResponse[]>([]);
-  const [joinedTotal, setJoinedTotal] = useState(0);
-  const [inviteCount, setInviteCount] = useState(0);
-  const [hubLoading, setHubLoading] = useState(true);
+  const warm = peekPrefetch<{ joined: any; invited: any }>('groups-hub');
+  const [joined, setJoined] = useState<GroupResponse[]>(() => warm?.joined.groups ?? []);
+  const [joinedTotal, setJoinedTotal] = useState(() => warm?.joined.totalElements ?? 0);
+  const [inviteCount, setInviteCount] = useState(() => warm?.invited?.totalElements ?? 0);
+  const [hubLoading, setHubLoading] = useState(!warm);
   const [hubError, setHubError] = useState(false);
   const requestSeq = useRef(0);
 
@@ -46,6 +48,7 @@ export const GroupsPage: React.FC<GroupsPageProps> = (props) => {
         groupService.getGroups({ scope: 'invited', page: 1, size: 1 }).catch(() => null),
       ]);
       if (seq !== requestSeq.current) return;
+      rememberPrefetch('groups-hub', { joined: joinedPage, invited: invitedPage });
       setJoined(joinedPage.groups);
       setJoinedTotal(joinedPage.totalElements);
       setInviteCount(invitedPage?.totalElements ?? 0);

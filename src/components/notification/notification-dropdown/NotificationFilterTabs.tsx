@@ -18,7 +18,7 @@ export const NotificationFilterTabs: React.FC<NotificationFilterTabsProps> = ({
   return (
     <>
       {/* Filter Tabs - Facebook Pill Buttons */}
-      <div className="flex px-4 pb-2.5 gap-2 text-[14px] font-semibold">
+      <div className="flex items-center px-4 pb-2.5 gap-2 text-[14px] font-semibold">
         <button
           onClick={() => setActiveFilter('all')}
           className={`px-3.5 py-1.5 rounded-full transition cursor-pointer ${
@@ -44,15 +44,12 @@ export const NotificationFilterTabs: React.FC<NotificationFilterTabsProps> = ({
             </span>
           )}
         </button>
-      </div>
 
-      {/* Section Title */}
-      <div className="px-4 py-1.5 text-xs font-bold text-gray-500 dark:text-[#b0b3b8] uppercase tracking-wider flex items-center justify-between border-t border-gray-100 dark:border-[#393a3b]/60">
-        <span>{activeFilter === 'unread' ? (isEn ? 'Unread notifications' : 'Chưa đọc') : (isEn ? 'Earlier' : 'Trước đó')}</span>
-        {unreadCount > 0 && activeFilter === 'all' && (
+        {/* Hiện ở cả hai tab Tất cả / Chưa đọc */}
+        {unreadCount > 0 && (
           <button
             onClick={() => markAllAsRead()}
-            className="text-[12px] font-semibold text-[#1877f2] dark:text-[#2d88ff] hover:underline cursor-pointer lowercase first-letter:uppercase"
+            className="ml-auto text-[13px] font-semibold text-[#1877f2] dark:text-[#2d88ff] hover:underline cursor-pointer"
           >
             {isEn ? 'Mark all as read' : 'Đánh dấu tất cả đã đọc'}
           </button>

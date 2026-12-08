@@ -30,6 +30,15 @@ export interface PagedMediaResponse {
   isLast: boolean;
 }
 
+/** Tải trước ảnh vào cache trình duyệt để đổi từ ảnh xem trước (blob) sang ảnh thật không bị chớp. */
+export const preloadImage = (url: string): Promise<void> =>
+  new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve();
+    img.onerror = () => resolve();
+    img.src = url;
+  });
+
 export const mediaService = {
   /**
    * Upload single media file (image/video) to S3 via media-service

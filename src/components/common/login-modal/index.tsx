@@ -48,6 +48,8 @@ export const LoginModal: React.FC = () => {
     error,
     successMsg,
     mfaRequired,
+    mfaToken,
+    mfaType,
     mfaOtp,
     setMfaOtp,
     mfaLoading,
@@ -95,6 +97,8 @@ export const LoginModal: React.FC = () => {
 
         {mfaRequired ? (
           <MfaVerificationForm
+            mfaType={mfaType}
+            mfaToken={mfaToken}
             otpCode={mfaOtp}
             setOtpCode={setMfaOtp}
             loading={mfaLoading}

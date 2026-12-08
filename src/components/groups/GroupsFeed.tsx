@@ -220,9 +220,6 @@ export const GroupsFeed: React.FC<GroupsFeedProps> = ({ refreshKey, hasGroups, o
                 )}
               </div>
             )}
-            {last && posts.length > 0 && (
-              <p className="py-6 text-center text-sm text-gray-500 dark:text-[#b0b3b8]">Bạn đã xem hết bài viết trong các nhóm của mình.</p>
-            )}
           </>
         )}
       </div>

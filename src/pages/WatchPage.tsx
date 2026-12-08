@@ -9,8 +9,10 @@ import { useLanguage } from '../context/LanguageContext';
 import { postService } from '../services/api';
 import { withoutHiddenPosts } from '../utils/hiddenPosts';
 import { SeenTracker } from '../components/post/SeenTracker';
-import { FileQuestion, Loader2, CheckCircle2, PlaySquare } from 'lucide-react';
+import { FileQuestion, Loader2, PlaySquare } from 'lucide-react';
 import { WatchFilterBar, WatchTabType } from '../components/watch/WatchFilterBar';
+import type { PagedPostsResponse } from '../services/postService';
+import { peekPrefetch, rememberPrefetch } from '../services/prefetch';
 
 interface WatchPageProps {
   activeNavTab: string;
@@ -38,25 +40,26 @@ export const WatchPage: React.FC<WatchPageProps> = ({
   const { t } = useLanguage();
   const observerRef = useRef<HTMLDivElement | null>(null);
 
-  const [posts, setPosts] = useState<Post[]>([]);
-  const [loading, setLoading] = useState(true);
+  // Có dữ liệu tải trước thì hiện ngay, API vẫn được gọi lại ngầm để làm mới
+  const warm = peekPrefetch<PagedPostsResponse>('watch');
+  const [posts, setPosts] = useState<Post[]>(() => (warm ? withoutHiddenPosts(warm.posts) : []));
+  const [loading, setLoading] = useState(!warm);
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(true);
-  const [cursor, setCursor] = useState<string | null>(null);
+  const [cursor, setCursor] = useState<string | null>(warm?.nextCursor || null);
   const [activeWatchTab, setActiveWatchTab] = useState<'for_you' | 'trending' | 'recent'>('for_you');
   const [searchTerm, setSearchTerm] = useState('');
-  // Mặc định chỉ có video chưa xem; bấm "Xem lại video đã xem" để lấy cả video đã xem
-  const [includeSeen, setIncludeSeen] = useState(false);
 
   const fetchWatchFeed = async (isLoadMore = false) => {
     if (isLoadMore) {
       setLoadingMore(true);
-    } else {
+    } else if (posts.length === 0) {
       setLoading(true);
     }
 
     try {
-      const res = await postService.getWatchFeed(1, 10, isLoadMore ? cursor : null, !includeSeen);
+      const res = await postService.getWatchFeed(1, 10, isLoadMore ? cursor : null);
+      if (!isLoadMore && res.posts.length > 0) rememberPrefetch('watch', res);
       // Video người dùng đã chọn "Ẩn bài viết" cũng không hiện lại ở trang Video
       const visible = withoutHiddenPosts(res.posts);
       if (isLoadMore) {
@@ -78,12 +81,10 @@ export const WatchPage: React.FC<WatchPageProps> = ({
   };
 
   useEffect(() => {
-    setPosts([]);
-    setCursor(null);
     setHasMore(true);
     fetchWatchFeed();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [includeSeen]);
+  }, []);
 
   // Infinite Scroll Intersection Observer
   useEffect(() => {
@@ -199,22 +200,6 @@ export const WatchPage: React.FC<WatchPageProps> = ({
             <div className="flex justify-center py-10">
               <Loader2 className="w-8 h-8 animate-spin text-[#1877f2]" />
             </div>
-) : displayedPosts.length === 0 && posts.length === 0 && !includeSeen ? (
-            <div className="bg-white dark:bg-[#242526] rounded-2xl p-8 text-center border border-gray-200 dark:border-[#393a3b] shadow-sm space-y-3">
-              <div className="w-12 h-12 rounded-full bg-green-50 dark:bg-green-950/40 flex items-center justify-center text-green-500 mx-auto">
-                <CheckCircle2 className="w-7 h-7" />
-              </div>
-              <h4 className="font-bold text-base text-gray-800 dark:text-[#e4e6eb]">Bạn đã xem hết video mới</h4>
-              <p className="text-xs text-gray-500 dark:text-[#b0b3b8] max-w-sm mx-auto">
-                Chưa có video nào chưa xem. Hãy quay lại sau hoặc xem lại những video bạn đã xem.
-              </p>
-              <button
-                onClick={() => setIncludeSeen(true)}
-                className="px-4 py-2 rounded-lg bg-[#1877f2] text-white text-xs font-bold hover:bg-[#166fe5] transition cursor-pointer"
-              >
-                Xem lại video đã xem
-              </button>
-            </div>
           ) : displayedPosts.length === 0 ? (
             <div className="bg-white dark:bg-[#242526] rounded-2xl p-8 text-center border border-gray-200 dark:border-[#393a3b] shadow-sm space-y-3">
               <FileQuestion className="w-12 h-12 text-gray-400 mx-auto" />
@@ -248,22 +233,6 @@ export const WatchPage: React.FC<WatchPageProps> = ({
                 </div>
               )}
 
-              {!hasMore && posts.length > 0 && !loading && (
-                <div className="text-center py-8 text-xs text-gray-400 dark:text-[#b0b3b8] flex flex-col items-center justify-center space-y-1.5 select-none border-t border-gray-200/60 dark:border-[#393a3b]/60 mt-4 mb-8">
-                  <div className="w-8 h-8 rounded-full bg-green-50 dark:bg-green-950/40 flex items-center justify-center text-green-500">
-                    <CheckCircle2 className="w-5 h-5" />
-                  </div>
-                  <p className="font-semibold text-gray-700 dark:text-[#e4e6eb]">Bạn đã xem hết video</p>
-                  {!includeSeen && (
-                    <button
-                      onClick={() => setIncludeSeen(true)}
-                      className="mt-1 px-3 py-1.5 rounded-lg bg-gray-100 dark:bg-[#3a3b3c] text-gray-700 dark:text-[#e4e6eb] text-[11px] font-bold hover:bg-gray-200 dark:hover:bg-[#4e4f50] transition cursor-pointer"
-                    >
-                      Xem lại video đã xem
-                    </button>
-                  )}
-                </div>
-              )}
             </>
           )}
         </main>

@@ -47,6 +47,17 @@ export const chatService = {
     }
   },
 
+  /** Tìm tin nhắn theo từ khóa trong một cuộc trò chuyện (mới nhất trước). */
+  searchMessages: async (conversationId: string, q: string, page = 0, size = 30) => {
+    try {
+      const res = await api.get(`/chat/conversations/${conversationId}/messages/search`, { params: { q, page, size } });
+      const data = res.data?.data?.content || res.data?.data || [];
+      return Array.isArray(data) ? data : [];
+    } catch {
+      return [];
+    }
+  },
+
   sendMessage: async (conversationId: string, content: string) => {
     const res = await api.post(`/chat/conversations/${conversationId}/messages`, { content, type: 'TEXT' });
     return res.data?.data || res.data;

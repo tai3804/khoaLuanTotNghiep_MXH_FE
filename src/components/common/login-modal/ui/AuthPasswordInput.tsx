@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Lock, Eye, EyeOff, Check, CheckCircle2, LucideIcon } from 'lucide-react';
+import { Lock, Eye, EyeOff, LucideIcon } from 'lucide-react';
 import { AuthInput, AuthInputProps } from './AuthInput';
+import { useLanguage } from '../../../../context/LanguageContext';
 
 export interface AuthPasswordInputProps
   extends Omit<AuthInputProps, 'type' | 'icon' | 'rightElement'> {
@@ -11,6 +12,8 @@ export interface AuthPasswordInputProps
   passwordsMismatch?: boolean;
   matchText?: string;
   mismatchText?: string;
+  /** Ẩn nút mắt (dùng khi một ô khác đã điều khiển chung trạng thái hiện/ẩn) */
+  hideToggle?: boolean;
 }
 
 export const AuthPasswordInput: React.FC<AuthPasswordInputProps> = ({
@@ -19,14 +22,19 @@ export const AuthPasswordInput: React.FC<AuthPasswordInputProps> = ({
   icon: Icon = Lock,
   passwordsMatch = false,
   passwordsMismatch = false,
-  matchText = 'Khớp',
-  mismatchText = 'Chưa khớp',
+  matchText,
+  mismatchText,
+  hideToggle = false,
   label,
   labelAction,
   error,
   sizeVariant = 'default',
   ...restProps
 }) => {
+  const { language } = useLanguage();
+  const isEn = language === 'en';
+  const matchLabel = matchText ?? (isEn ? 'Match' : 'Khớp');
+  const mismatchLabel = mismatchText ?? (isEn ? 'Does not match' : 'Chưa khớp');
   const [internalShowPassword, setInternalShowPassword] = useState(false);
 
   const isControlled = externalShowPassword !== undefined && externalSetShowPassword !== undefined;
@@ -46,32 +54,26 @@ export const AuthPasswordInput: React.FC<AuthPasswordInputProps> = ({
   const computedLabelAction = labelAction || (
     <>
       {passwordsMatch && (
-        <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 flex items-center space-x-1">
-          <Check className="w-3 h-3 stroke-[2.5]" />
-          <span>{matchText}</span>
+        <span className="text-[11px] font-semibold text-gray-500 dark:text-[#b0b3b8]">
+          {matchLabel}
         </span>
       )}
       {passwordsMismatch && (
         <span className="text-[11px] font-semibold text-red-500">
-          {mismatchText}
+          {mismatchLabel}
         </span>
       )}
     </>
   );
 
-  const rightElement = (
-    <div className="absolute inset-y-0 right-0 pr-3.5 flex items-center space-x-1.5">
-      {passwordsMatch && (
-        <div className="text-emerald-500 pointer-events-none flex items-center">
-          <CheckCircle2 className={iconSizeClass} />
-        </div>
-      )}
+  const rightElement = hideToggle ? undefined : (
+    <div className="absolute inset-y-0 right-0 pr-3.5 flex items-center">
       <button
         type="button"
         tabIndex={-1}
         onClick={toggleShowPassword}
         className="text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 transition-colors cursor-pointer flex items-center focus:outline-none"
-        title={isShown ? 'Ẩn mật khẩu' : 'Hiển thị mật khẩu'}
+        title={isShown ? (isEn ? 'Hide password' : 'Ẩn mật khẩu') : (isEn ? 'Show password' : 'Hiển thị mật khẩu')}
       >
         {isShown ? (
           <EyeOff className={iconSizeClass} />

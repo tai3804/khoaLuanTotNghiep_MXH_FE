@@ -12,6 +12,12 @@ export interface OtpModalProps {
   cancelText?: string;
   loading?: boolean;
   error?: string | null;
+  /** Gửi lại mã (vd: mã qua email). Bỏ trống thì không hiện nút. */
+  onResend?: () => void;
+  /** Số giây còn lại trước khi được gửi lại */
+  resendIn?: number;
+  resendText?: string;
+  resendWaitText?: (seconds: number) => string;
   onConfirm: (code: string) => void;
   onClose: () => void;
 }
@@ -24,6 +30,10 @@ export const OtpModal: React.FC<OtpModalProps> = ({
   cancelText = 'Hủy bỏ',
   loading = false,
   error = null,
+  onResend,
+  resendIn = 0,
+  resendText = 'Gửi lại mã',
+  resendWaitText = (s) => `Gửi lại mã sau ${s}s`,
   onConfirm,
   onClose,
 }) => {
@@ -71,6 +81,17 @@ export const OtpModal: React.FC<OtpModalProps> = ({
           </p>
 
           <OtpInputBox code={code} setCode={setCode} error={error} />
+
+          {onResend && (
+            <button
+              type="button"
+              onClick={onResend}
+              disabled={resendIn > 0 || loading}
+              className="-mt-2 mb-4 text-xs font-semibold text-[#1877f2] dark:text-[#4599ff] hover:underline disabled:text-gray-400 disabled:no-underline disabled:cursor-not-allowed cursor-pointer"
+            >
+              {resendIn > 0 ? resendWaitText(resendIn) : resendText}
+            </button>
+          )}
 
           <OtpModalActions
             cancelText={cancelText}

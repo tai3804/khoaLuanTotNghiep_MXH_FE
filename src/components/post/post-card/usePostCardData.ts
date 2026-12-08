@@ -337,6 +337,19 @@ export const usePostCardData = ({ post, onDeletePost }: UsePostCardDataProps) =>
     };
   }, [post.id, post.commentsCount, post.previewComments, nearViewport]);
 
+  // Tải sẵn đầy đủ bình luận + người thả cảm xúc khi bài viết sắp hiện ra (mở modal là có ngay)
+  useEffect(() => {
+    if (!nearViewport || !post.id || post.isOptimistic || post.id.startsWith('temp-')) return;
+    // Chờ 1,5s: lướt nhanh qua bài thì không tải; ưu tiên cho bảng tin và các request chính trước
+    const timer = window.setTimeout(() => {
+      postService.prefetchEngagement(post.id, {
+        reactions: post.likesCount ?? 0,
+        comments: post.commentsCount ?? 0,
+      });
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [nearViewport, post.id, post.isOptimistic, post.likesCount, post.commentsCount]);
+
   // Tải bình luận khi người dùng mở modal bình luận nếu chưa có dữ liệu
   useEffect(() => {
     if (showCommentModal && comments.length === 0 && post.id && !post.isOptimistic && (post.commentsCount ?? 0) > 0) {

@@ -12,4 +12,5 @@ export interface PendingFriendRequestItem {
   avatar?: string;
   senderName?: string;
   fullName?: string;
+  name?: string;
 }

@@ -4,6 +4,7 @@ import { UserAvatar } from '../../common/UserAvatar';
 import { ConfirmModal } from '../../common/ConfirmModal';
 import { useAuth } from '../../../context/AuthContext';
 import { useToast } from '../../../context/ToastContext';
+import { useLanguage } from '../../../context/LanguageContext';
 import { useSystemConfig } from '../../../context/SystemConfigContext';
 import { mediaService } from '../../../services/mediaService';
 import { storyService } from '../../../services/storyService';
@@ -37,6 +38,8 @@ const TEXT_LIMIT = 250;
 export const CreateStoryModal: React.FC<CreateStoryModalProps> = ({ isOpen, onClose }) => {
   const { user } = useAuth();
   const toast = useToast();
+  const { language } = useLanguage();
+  const isEn = language === 'en';
   const { maxUploadSizeMb } = useSystemConfig();
 
   const [mode, setMode] = useState<Mode>('select');
@@ -134,12 +137,12 @@ export const CreateStoryModal: React.FC<CreateStoryModalProps> = ({ isOpen, onCl
     e.target.value = '';
     if (!file) return;
     if (!file.type.startsWith('image/')) {
-      toast.showError('Tin chỉ hỗ trợ hình ảnh (JPG, PNG, WEBP, GIF).');
+      toast.showError((isEn ? 'Stories only support images (JPG, PNG, WEBP, GIF).' : 'Tin chỉ hỗ trợ hình ảnh (JPG, PNG, WEBP, GIF).'));
       return;
     }
     const limitMb = maxUploadSizeMb || 25;
     if (file.size > limitMb * 1024 * 1024) {
-      toast.showError(`Ảnh vượt quá giới hạn ${limitMb}MB.`);
+      toast.showError(isEn ? `Image exceeds the ${limitMb}MB limit.` : `Ảnh vượt quá giới hạn ${limitMb}MB.`);
       return;
     }
     const url = URL.createObjectURL(file);
@@ -153,7 +156,7 @@ export const CreateStoryModal: React.FC<CreateStoryModalProps> = ({ isOpen, onCl
     };
     image.onerror = () => {
       URL.revokeObjectURL(url);
-      toast.showError('Không đọc được ảnh này, vui lòng chọn ảnh khác.');
+      toast.showError((isEn ? 'Could not read this image. Please choose another one.' : 'Không đọc được ảnh này, vui lòng chọn ảnh khác.'));
     };
     image.src = url;
   };
@@ -175,24 +178,36 @@ export const CreateStoryModal: React.FC<CreateStoryModalProps> = ({ isOpen, onCl
   const handleShare = async () => {
     if (!scene || !canShare) return;
     setPublishing(true);
+    let file: File | null = null;
     try {
-      const file = await exportStory(scene);
+      file = await exportStory(scene); // xử lý ảnh cục bộ, rất nhanh
       if (!file) throw new Error('Không thể xử lý ảnh tin');
-      const uploaded = await mediaService.uploadMedia(file, 'stories');
-      // Chữ đã vẽ vào ảnh nên không gửi lại làm chú thích (trang xem tin sẽ hiện trùng); chỉ gửi kèm thông tin nhạc
-      const caption = audio
-        ? JSON.stringify({ text: '', audio: { title: audio.title, artist: audio.artist, url: audio.url } })
-        : undefined;
-      await storyService.createStory(uploaded.fileUrl, 'IMAGE', caption, privacy);
-      toast.showSuccess('Đã chia sẻ lên tin của bạn.');
-      resetAll();
-      onClose();
-      window.dispatchEvent(new Event('stories_updated'));
     } catch (err: any) {
-      toast.showError('Không thể chia sẻ tin: ' + (err.response?.data?.message || err.message));
-    } finally {
+      toast.showError((isEn ? 'Could not share story: ' : 'Không thể chia sẻ tin: ') + (err.response?.data?.message || err.message));
       setPublishing(false);
+      return;
     }
+    // Đóng trình soạn ngay; tải ảnh và tạo tin chạy ở nền
+    const storyFile = file;
+    const caption = audio
+      ? JSON.stringify({ text: '', audio: { title: audio.title, artist: audio.artist, url: audio.url } })
+      : undefined;
+    const storyPrivacy = privacy;
+    resetAll();
+    setPublishing(false);
+    onClose();
+    toast.showInfo((isEn ? 'Posting your story...' : 'Đang đăng tin của bạn...'));
+    void (async () => {
+      try {
+        const uploaded = await mediaService.uploadMedia(storyFile, 'stories');
+        // Chữ đã vẽ vào ảnh nên không gửi lại làm chú thích (trang xem tin sẽ hiện trùng); chỉ gửi kèm thông tin nhạc
+        await storyService.createStory(uploaded.fileUrl, 'IMAGE', caption, storyPrivacy);
+        toast.showSuccess((isEn ? 'Shared to your story.' : 'Đã chia sẻ lên tin của bạn.'));
+        window.dispatchEvent(new Event('stories_updated'));
+      } catch (err: any) {
+        toast.showError((isEn ? 'Could not share story: ' : 'Không thể chia sẻ tin: ') + (err.response?.data?.message || err.message));
+      }
+    })();
   };
 
   const fontSelect = (value: string, onChange: (id: string) => void) => (

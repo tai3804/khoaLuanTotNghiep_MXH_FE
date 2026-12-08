@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../../../context/AuthContext';
 import { useToast } from '../../../context/ToastContext';
+import { useLanguage } from '../../../context/LanguageContext';
 import { userService } from '../../../services/api';
-import { mediaService } from '../../../services/mediaService';
+import { mediaService, preloadImage } from '../../../services/mediaService';
 import { UserProfile } from '../../../types';
 
 interface UseEditProfileFormProps {
@@ -20,6 +21,8 @@ export const useEditProfileForm = ({
 }: UseEditProfileFormProps) => {
   const { user: currentUser, refreshUserProfile, updateUser } = useAuth();
   const toast = useToast();
+  const { language } = useLanguage();
+  const isEn = language === 'en';
 
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
@@ -106,14 +109,13 @@ export const useEditProfileForm = ({
     if (e.target) e.target.value = '';
   };
 
-  const handleCropComplete = async (croppedFile: File) => {
-    if (cropMode === 'avatar') {
-      await performAvatarUpload(croppedFile);
-    } else if (cropMode === 'cover') {
-      await performCoverUpload(croppedFile);
-    }
+  // Đóng cropper ngay; ảnh được tải lên ở nền
+  const handleCropComplete = (croppedFile: File) => {
+    const mode = cropMode;
     setSelectedCropFile(null);
     setCropMode(null);
+    if (mode === 'avatar') void performAvatarUpload(croppedFile);
+    else if (mode === 'cover') void performCoverUpload(croppedFile);
   };
 
   const handleCropClose = () => {
@@ -122,35 +124,52 @@ export const useEditProfileForm = ({
   };
 
   const performAvatarUpload = async (file: File) => {
+    const previewUrl = URL.createObjectURL(file);
+    const prevAvatar = avatarUrl;
+    setAvatarUrl(previewUrl);
     setUploadingAvatar(true);
-    toast.showInfo('Đang tải ảnh đại diện lên...');
+    toast.showInfo((isEn ? 'Uploading profile picture...' : 'Đang tải ảnh đại diện lên...'));
     try {
       const media = await mediaService.uploadMedia(file, 'avatars');
       if (media && media.fileUrl) {
+        await preloadImage(media.fileUrl);
         setAvatarUrl(media.fileUrl);
-        toast.showSuccess('Đã tải ảnh đại diện lên thành công!');
+        toast.showSuccess((isEn ? 'Profile picture uploaded!' : 'Đã tải ảnh đại diện lên thành công!'));
+      } else {
+        setAvatarUrl(prevAvatar);
       }
     } catch (err: any) {
-      toast.showError('Tải ảnh đại diện thất bại: ' + (err.response?.data?.message || err.message));
+      setAvatarUrl(prevAvatar);
+      toast.showError((isEn ? 'Failed to upload profile picture: ' : 'Tải ảnh đại diện thất bại: ') + (err.response?.data?.message || err.message));
     } finally {
       setUploadingAvatar(false);
+      URL.revokeObjectURL(previewUrl);
     }
   };
 
   const performCoverUpload = async (file: File) => {
+    const previewUrl = URL.createObjectURL(file);
+    const prevCover = coverUrl;
+    setCoverUrl(previewUrl);
+    setCoverError(false);
     setUploadingCover(true);
-    toast.showInfo('Đang tải ảnh bìa lên...');
+    toast.showInfo((isEn ? 'Uploading cover photo...' : 'Đang tải ảnh bìa lên...'));
     try {
       const media = await mediaService.uploadMedia(file, 'covers');
       if (media && media.fileUrl) {
+        await preloadImage(media.fileUrl);
         setCoverUrl(media.fileUrl);
         setCoverError(false);
-        toast.showSuccess('Đã tải ảnh bìa lên thành công!');
+        toast.showSuccess((isEn ? 'Cover photo uploaded!' : 'Đã tải ảnh bìa lên thành công!'));
+      } else {
+        setCoverUrl(prevCover);
       }
     } catch (err: any) {
-      toast.showError('Tải ảnh bìa thất bại: ' + (err.response?.data?.message || err.message));
+      setCoverUrl(prevCover);
+      toast.showError((isEn ? 'Failed to upload cover photo: ' : 'Tải ảnh bìa thất bại: ') + (err.response?.data?.message || err.message));
     } finally {
       setUploadingCover(false);
+      URL.revokeObjectURL(previewUrl);
     }
   };
 
@@ -162,10 +181,14 @@ export const useEditProfileForm = ({
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (uploadingAvatar || uploadingCover) {
+      toast.showInfo((isEn ? 'Your image is still uploading. Please wait a moment, then save.' : 'Ảnh đang được tải lên, vui lòng đợi trong giây lát rồi lưu.'));
+      return;
+    }
     if (dateOfBirth) {
       const age = calculateAge(dateOfBirth);
       if (age < 13) {
-        toast.showError('Bạn phải từ 13 tuổi trở lên để sử dụng dịch vụ.');
+        toast.showError((isEn ? 'You must be at least 13 years old to use this service.' : 'Bạn phải từ 13 tuổi trở lên để sử dụng dịch vụ.'));
         return;
       }
     }
@@ -204,10 +227,10 @@ export const useEditProfileForm = ({
         onProfileUpdated(updated);
       }
 
-      toast.showSuccess('Cập nhật hồ sơ cá nhân thành công!');
+      toast.showSuccess((isEn ? 'Profile updated!' : 'Cập nhật hồ sơ cá nhân thành công!'));
       onClose();
     } catch (err: any) {
-      toast.showError('Cập nhật thất bại: ' + (err.response?.data?.message || err.message));
+      toast.showError((isEn ? 'Update failed: ' : 'Cập nhật thất bại: ') + (err.response?.data?.message || err.message));
     } finally {
       setIsSaving(false);
     }

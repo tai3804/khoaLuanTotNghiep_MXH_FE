@@ -69,7 +69,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       setLoading(true);
       const [notifData, count] = await Promise.all([
         notificationService.getNotifications(1, 30),
-        notificationService.getUnreadCount(),
+        notificationService.getUnreadCount(true),
       ]);
       setNotifications(notifData.content);
       setUnreadCount(count);
@@ -186,6 +186,9 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       onConnect: () => {
         if (!isSubscribed) return;
 
+        // Mỗi lần (kết nối lại) WebSocket: tải lại danh sách và số chưa đọc để không lệch với server
+        fetchNotifications();
+
         // Subscribe to user's realtime notification feed
         client.subscribe(`/topic/notifications.${userId}`, (msg) => {
           try {
@@ -209,11 +212,14 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
               );
             }
             
-            setNotifications((prev) => {
-              if (prev.some((n) => n.id === newNotif.id)) return prev;
-              return [newNotif, ...prev];
-            });
-            setUnreadCount((prev) => prev + 1);
+            // Tin nhắn chat không vào chuông thông báo (giống Facebook: hiện ở biểu tượng tin nhắn); vẫn báo âm thanh/thông báo nổi bên dưới
+            if (newNotif.type !== 'NEW_MESSAGE') {
+              setNotifications((prev) => {
+                if (prev.some((n) => n.id === newNotif.id)) return prev;
+                return [newNotif, ...prev];
+              });
+              setUnreadCount((prev) => prev + 1);
+            }
 
             // Thông báo liên quan tới quan hệ bạn bè: làm mới danh sách lời mời/bạn bè/gợi ý, huy hiệu ở thanh trên và trạng thái
             // nút kết bạn ở trang cá nhân (các nơi này đã nghe sự kiện friend_status_updated nhưng trước đây chỉ do thao tác cục bộ phát)
@@ -276,7 +282,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
         }, 0);
       }
     };
-  }, [isAuthenticated, user?.id, playNotificationSound, showInfo, tokens?.accessToken]);
+  }, [isAuthenticated, user?.id, playNotificationSound, showInfo, tokens?.accessToken, fetchNotifications]);
 
   return (
     <NotificationContext.Provider

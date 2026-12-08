@@ -30,6 +30,7 @@ export const useAuthPageData = (onGoHome?: () => void) => {
   // 2FA Login States
   const [mfaRequired, setMfaRequired] = useState(false);
   const [mfaToken, setMfaToken] = useState('');
+  const [mfaType, setMfaType] = useState('TOTP');
   const [otpCode, setOtpCode] = useState('');
 
   const [loading, setLoading] = useState(false);
@@ -167,6 +168,7 @@ export const useAuthPageData = (onGoHome?: () => void) => {
         if (res.mfaRequired && res.mfaToken) {
           setMfaRequired(true);
           setMfaToken(res.mfaToken);
+          setMfaType(res.mfaType || 'TOTP');
         } else if (onGoHome) {
           onGoHome();
         }
@@ -192,6 +194,7 @@ export const useAuthPageData = (onGoHome?: () => void) => {
         if (res.mfaRequired && res.mfaToken) {
           setMfaRequired(true);
           setMfaToken(res.mfaToken);
+          setMfaType(res.mfaType || 'TOTP');
         } else if (onGoHome) {
           onGoHome();
         }
@@ -215,7 +218,11 @@ export const useAuthPageData = (onGoHome?: () => void) => {
       if (ok) {
         if (onGoHome) onGoHome();
       } else {
-        setErrorMessage('Mã OTP không chính xác hoặc đã hết hạn. Vui lòng kiểm tra lại Google Authenticator!');
+        setErrorMessage(
+          mfaType === 'EMAIL'
+            ? 'Mã xác thực không chính xác hoặc đã hết hạn. Vui lòng kiểm tra email hoặc gửi lại mã mới.'
+            : 'Mã xác thực không chính xác hoặc đã hết hạn. Vui lòng kiểm tra lại ứng dụng Authenticator.'
+        );
       }
     } catch (err: any) {
       setErrorMessage('Xác thực 2FA thất bại: ' + (err.message || 'Mã OTP không đúng'));
@@ -330,6 +337,8 @@ export const useAuthPageData = (onGoHome?: () => void) => {
     setRegisterOtp,
     mfaRequired,
     setMfaRequired,
+    mfaToken,
+    mfaType,
     setMfaToken,
     otpCode,
     setOtpCode,

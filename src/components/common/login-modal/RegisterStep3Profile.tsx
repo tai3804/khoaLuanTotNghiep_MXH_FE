@@ -1,4 +1,5 @@
 import React from 'react';
+import { useLanguage } from '../../../context/LanguageContext';
 import { User, Calendar, ArrowRight, Shield } from 'lucide-react';
 import {
   AuthInput,
@@ -45,6 +46,8 @@ export const RegisterStep3Profile: React.FC<RegisterStep3ProfileProps> = ({
   loading,
   onComplete,
 }) => {
+  const { language } = useLanguage();
+  const isEn = language === 'en';
   const passwordsMatch = Boolean(confirmPassword && password && confirmPassword === password);
   const passwordsMismatch = Boolean(confirmPassword && password && confirmPassword !== password);
 
@@ -53,7 +56,7 @@ export const RegisterStep3Profile: React.FC<RegisterStep3ProfileProps> = ({
       {/* Name row */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <AuthInput
-          label="Họ & Tên đệm"
+          label={isEn ? 'Last & middle name' : 'Họ & Tên đệm'}
           required
           autoFocus
           tabIndex={1}
@@ -61,24 +64,24 @@ export const RegisterStep3Profile: React.FC<RegisterStep3ProfileProps> = ({
           sizeVariant="compact"
           value={lastName}
           onChange={(e) => setLastName(e.target.value)}
-          placeholder="Nguyễn Văn"
+          placeholder={isEn ? 'Nguyen Van' : 'Nguyễn Văn'}
         />
 
         <AuthInput
-          label="Tên chính"
+          label={isEn ? 'First name' : 'Tên chính'}
           required
           tabIndex={2}
           sizeVariant="compact"
           value={firstName}
           onChange={(e) => setFirstName(e.target.value)}
-          placeholder="An"
+          placeholder={isEn ? 'An' : 'An'}
         />
       </div>
 
       {/* Birthday & Gender */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <AuthInput
-          label="Ngày sinh"
+          label={isEn ? 'Date of birth' : 'Ngày sinh'}
           required
           tabIndex={3}
           icon={Calendar}
@@ -96,31 +99,32 @@ export const RegisterStep3Profile: React.FC<RegisterStep3ProfileProps> = ({
       </div>
 
       {/* Password fields */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-0.5">
+      <div className="space-y-3.5 pt-0.5">
         <AuthPasswordInput
-          label="Mật khẩu đăng nhập"
+          label={isEn ? 'Password' : 'Mật khẩu đăng nhập'}
           required
           tabIndex={5}
           sizeVariant="compact"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          placeholder="Tối thiểu 8 ký tự"
+          placeholder={isEn ? 'At least 8 characters' : 'Tối thiểu 8 ký tự'}
           showPassword={showPassword}
           setShowPassword={setShowPassword}
         />
 
         <AuthPasswordInput
-          label="Xác nhận mật khẩu"
+          label={isEn ? 'Confirm password' : 'Xác nhận mật khẩu'}
           required
           tabIndex={6}
           sizeVariant="compact"
           value={confirmPassword}
           onChange={(e) => setConfirmPassword(e.target.value)}
-          placeholder="Nhập lại mật khẩu"
+          placeholder={isEn ? 'Re-enter password' : 'Nhập lại mật khẩu'}
           showPassword={showPassword}
           setShowPassword={setShowPassword}
           passwordsMatch={passwordsMatch}
           passwordsMismatch={passwordsMismatch}
+          hideToggle
         />
       </div>
 
@@ -135,7 +139,7 @@ export const RegisterStep3Profile: React.FC<RegisterStep3ProfileProps> = ({
         loading={loading}
         icon={ArrowRight}
         iconPosition="right"
-        label="Hoàn Tất Đăng Ký Tài Khoản"
+        label={isEn ? 'Complete Registration' : 'Hoàn Tất Đăng Ký Tài Khoản'}
         className="mt-3"
       />
     </form>

@@ -121,9 +121,27 @@ export const authService = {
     return res.data?.data || res.data;
   },
 
-  enableMfa: async (otpCode: string) => {
-    const res = await api.post('/auth/mfa/enable', { otpCode, mfaType: 'TOTP' });
+  enableMfa: async (otpCode: string, mfaType: 'TOTP' | 'EMAIL' = 'TOTP') => {
+    const res = await api.post('/auth/mfa/enable', { otpCode, mfaType });
     return res.data;
+  },
+
+  /** Trạng thái 2FA thật từ máy chủ: { enabled, type: 'NONE' | 'TOTP' | 'EMAIL', email (đã che) } */
+  getMfaStatus: async (): Promise<{ enabled: boolean; type: 'NONE' | 'TOTP' | 'EMAIL'; email: string }> => {
+    const res = await api.get('/auth/mfa/status');
+    return res.data?.data || res.data;
+  },
+
+  /** Gửi mã xác nhận về email để bật / tắt 2FA qua email. Trả về email đã che (vd: t***i@gmail.com). */
+  sendMfaEmailCode: async (purpose: 'enable' | 'disable'): Promise<string> => {
+    const res = await api.post(`/auth/mfa/email/send-${purpose}-code`);
+    return (res.data?.data || res.data)?.email || '';
+  },
+
+  /** Gửi lại mã đăng nhập về email (phiên MFA đang chờ). */
+  resendMfaLoginCode: async (mfaToken: string): Promise<string> => {
+    const res = await api.post('/auth/mfa/resend', { mfaToken });
+    return (res.data?.data || res.data)?.email || '';
   },
 
   disableMfa: async (otpCode: string) => {

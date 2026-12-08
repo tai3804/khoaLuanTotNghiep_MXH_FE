@@ -30,7 +30,7 @@ export interface Message {
 
 // Messenger-style timestamp: keep a compact clock for the last 24 hours;
 // older messages need their calendar date so a conversation remains clear.
-const formatMessageTime = (value?: string | Date): string => {
+export const formatMessageTime = (value?: string | Date): string => {
   const isEn = typeof window !== 'undefined' && localStorage.getItem('language') === 'en';
   if (!value) return isEn ? 'Just now' : 'Vừa xong';
   const date = value instanceof Date ? value : new Date(value);
@@ -206,10 +206,20 @@ export const useChatBoxData = ({ friend }: UseChatBoxDataProps) => {
     }
   }, [inputText, conversationId]);
 
-  // Dùng hàm của ChatContext: vừa báo server, vừa đưa số chưa đọc của hội thoại về 0 trong danh sách hội thoại (nguồn của huy hiệu
-  // tin nhắn ở header). Trước đây chỉ gọi server và phát hai sự kiện không ai lắng nghe, nên huy hiệu giữ nguyên số cũ dù đã xem tin.
+  // Dùng hàm của ChatContext: vừa báo server vừa đưa số tin chưa đọc trong danh sách chat về 0
   const markConversationAsRead = async (convId: string, messageId?: string) => {
     await contextMarkAsRead(convId, messageId);
+  };
+
+  /** Người dùng đã tương tác với khung chat: xóa vạch "Tin nhắn chưa đọc" và đánh dấu đã đọc. */
+  const clearUnread = () => {
+    if (!conversationId) return;
+    const hadUnread = Boolean(firstUnreadId) || unreadCount > 0;
+    if (!hadUnread) return;
+    setFirstUnreadId(null);
+    setUnreadCount(0);
+    const lastReal = [...messages].reverse().find((m) => !m.id.startsWith('msg-'));
+    markConversationAsRead(conversationId, lastReal?.id);
   };
 
   // Gửi tệp như Messenger: tin nhắn hiện ngay với bản xem trước + tiến độ "Đang xử lý", không cần chờ hay thông báo nổi
@@ -561,8 +571,9 @@ export const useChatBoxData = ({ friend }: UseChatBoxDataProps) => {
     };
   }, [friend.id, friend.conversationId, friend.isGroup, friend.userId, user?.id]);
 
-  const loadOlderMessages = async () => {
-    if (!conversationId || loadingOlder || !hasMoreMessages) return;
+  /** Trả về true nếu đã tải thêm được tin nhắn cũ. */
+  const loadOlderMessages = async (): Promise<boolean> => {
+    if (!conversationId || loadingOlder || !hasMoreMessages) return false;
     const container = messagesContainerRef.current;
     const previousHeight = container?.scrollHeight || 0;
     const previousTop = container?.scrollTop || 0;
@@ -572,7 +583,7 @@ export const useChatBoxData = ({ friend }: UseChatBoxDataProps) => {
       const rawMsgs = await chatService.getMessages(conversationId, nextPage, 20);
       if (!Array.isArray(rawMsgs) || rawMsgs.length === 0) {
         setHasMoreMessages(false);
-        return;
+        return false;
       }
       const older = [...rawMsgs].reverse().map((m: any) => {
         const senderId = String(m.senderId);
@@ -601,8 +612,10 @@ export const useChatBoxData = ({ friend }: UseChatBoxDataProps) => {
       requestAnimationFrame(() => {
         if (container) container.scrollTop = previousTop + container.scrollHeight - previousHeight;
       });
+      return true;
     } catch (error) {
       console.warn('[ChatBox] Unable to load older messages:', error);
+      return false;
     } finally {
       setLoadingOlder(false);
     }
@@ -835,6 +848,7 @@ export const useChatBoxData = ({ friend }: UseChatBoxDataProps) => {
     firstUnreadId,
     unreadCount,
     setUnreadCount,
+    clearUnread,
     scrollToBottom,
     loadingOlder,
     hasMoreMessages,

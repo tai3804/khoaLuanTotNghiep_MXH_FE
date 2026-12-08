@@ -9,6 +9,7 @@ import { useSystemConfig } from './context/SystemConfigContext';
 import { MaintenanceScreen } from './components/common/MaintenanceScreen';
 import { postService } from './services/api';
 import { chatService } from './services/chatService';
+import { clearPrefetch, warmPages } from './services/prefetch';
 import { websocketService } from './services/websocket';
 import type { FeedMode } from './services/postService';
 import { isPostHidden } from './utils/hiddenPosts';
@@ -107,6 +108,17 @@ export const App: React.FC = () => {
   };
 
   // Real-time synchronization of active chat popups presence
+  // Tải trước các trang chính (Video, Bạn bè, Nhóm, Đã lưu, Hỗ trợ, Cài đặt...) để bấm vào là hiện ngay
+  useEffect(() => {
+    if (!isAuthenticated || !user?.id) {
+      clearPrefetch();
+      return;
+    }
+    const professional = Boolean((user as any)?.isProfessionalMode || localStorage.getItem('prof_mode_enabled') === 'true');
+    const timer = window.setTimeout(() => warmPages(String(user.id), { professional }), 1500);
+    return () => window.clearTimeout(timer);
+  }, [isAuthenticated, user?.id]);
+
   useEffect(() => {
     const handlePresence = (e: any) => {
       const detail = e.detail;
@@ -154,8 +166,6 @@ export const App: React.FC = () => {
   const [loadingMore, setLoadingMore] = useState<boolean>(false);
   // Mỗi lần tải lại bảng tin (đổi tab, làm mới) tăng số này; phản hồi của lần tải cũ đến muộn sẽ bị bỏ qua
   const feedRequestRef = useRef(0);
-  // Mặc định bảng tin chỉ có bài chưa xem; bấm "Xem lại bài đã xem" ở cuối bảng tin để lấy cả bài đã xem
-  const [includeSeen, setIncludeSeen] = useState(false);
 
   let activeNavTab = 'home';
   if (path.startsWith('/profile/creator-dashboard')) activeNavTab = 'creator-dashboard';
@@ -190,7 +200,7 @@ export const App: React.FC = () => {
     }
     try {
       // Fetch first page (10 posts) [UC-FE02]
-      const pagedRes = await postService.getFeedPaged(1, 10, null, FEED_MODE_BY_CATEGORY[feedCategory], !includeSeen);
+      const pagedRes = await postService.getFeedPaged(1, 10, null, FEED_MODE_BY_CATEGORY[feedCategory]);
       if (requestId !== feedRequestRef.current) return; // đã đổi tab/làm mới trong lúc chờ
       const feedData = pagedRes.posts.filter((post) => !isPostHidden(post.id));
 
@@ -249,7 +259,7 @@ export const App: React.FC = () => {
     const requestId = feedRequestRef.current;
     try {
       const nextPage = currentPage + 1;
-      const result = await postService.getFeedPaged(nextPage, 10, cursor, FEED_MODE_BY_CATEGORY[feedCategory], !includeSeen);
+      const result = await postService.getFeedPaged(nextPage, 10, cursor, FEED_MODE_BY_CATEGORY[feedCategory]);
       if (requestId !== feedRequestRef.current) return; // người dùng đã đổi tab: không trộn bài của tab cũ vào
       if (result.posts && result.posts.length > 0) {
         setPosts((prev) => {
@@ -287,7 +297,7 @@ export const App: React.FC = () => {
       setHasMore(true);
       fetchFeed();
     }
-  }, [isAuthenticated, feedCategory, includeSeen]);
+  }, [isAuthenticated, feedCategory]);
 
   useEffect(() => {
     const hasToken = !!tokens?.accessToken;
@@ -441,8 +451,6 @@ export const App: React.FC = () => {
               hasMore={hasMore}
               loadingMore={loadingMore}
               onLoadMore={loadMorePosts}
-              includeSeen={includeSeen}
-              onShowSeen={() => setIncludeSeen(true)}
             />
           }
         />

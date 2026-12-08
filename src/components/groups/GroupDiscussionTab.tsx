@@ -596,9 +596,6 @@ export const GroupDiscussionTab: React.FC<GroupDiscussionTabProps> = ({
                       </button>
                     </div>
                   )}
-                  {last && posts.length >= PAGE_SIZE && (
-                    <p className="py-4 text-center text-sm text-gray-500 dark:text-[#b0b3b8]">Bạn đã xem hết bài viết của nhóm.</p>
-                  )}
                 </>
               )}
               <GroupReportPostModal

@@ -179,10 +179,19 @@ const formatRelativeTime = (isoString?: string, isEn: boolean = false) => {
   try {
     const diff = (Date.now() - new Date(isoString).getTime()) / 1000;
     if (diff < 60) return isEn ? 'Just now' : 'Vừa xong';
-    if (diff < 3600) return `${Math.floor(diff / 60)} ${isEn ? 'm' : 'phút'}`;
-    if (diff < 86400) return `${Math.floor(diff / 3600)} ${isEn ? 'h' : 'giờ'}`;
-    if (diff < 604800) return `${Math.floor(diff / 86400)} ${isEn ? 'd' : 'ngày'}`;
-    return new Date(isoString).toLocaleDateString(isEn ? 'en-US' : 'vi-VN');
+    if (diff < 3600) {
+      const n = Math.floor(diff / 60);
+      return isEn ? `${n} minute${n > 1 ? 's' : ''} ago` : `${n} phút trước`;
+    }
+    if (diff < 86400) {
+      const n = Math.floor(diff / 3600);
+      return isEn ? `${n} hour${n > 1 ? 's' : ''} ago` : `${n} giờ trước`;
+    }
+    if (diff < 604800) {
+      const n = Math.floor(diff / 86400);
+      return isEn ? `${n} day${n > 1 ? 's' : ''} ago` : `${n} ngày trước`;
+    }
+    return new Date(isoString).toLocaleDateString(isEn ? 'en-US' : 'vi-VN', { day: 'numeric', month: 'numeric', year: 'numeric' });
   } catch {
     return isEn ? 'Just now' : 'Vừa xong';
   }
@@ -336,7 +345,7 @@ export const NotificationItemCard: React.FC<NotificationItemCardProps> = ({
       </div>
 
       {/* Content Body */}
-      <div className="flex-1 min-w-0 pr-4">
+      <div className="flex-1 min-w-0 pr-2 break-words [overflow-wrap:anywhere]">
         {renderNotificationText(item, profile, isEn, reactionInfo)}
 
         {/* Friend Request Quick Action Buttons - Facebook Style */}

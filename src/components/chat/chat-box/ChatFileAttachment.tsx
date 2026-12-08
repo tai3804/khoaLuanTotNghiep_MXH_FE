@@ -8,7 +8,7 @@ import {
   FileVideo,
   FileAudio,
   Presentation,
-  PenTool,
+  Workflow,
   Package,
   File,
   Download,
@@ -36,15 +36,133 @@ const ICONS: Record<FileCategory['icon'], React.ElementType> = {
   image: FileImage,
   video: FileVideo,
   audio: FileAudio,
-  design: PenTool,
+  design: Workflow,
   app: Package,
   file: File,
 };
 
-/** Ô biểu tượng theo loại tệp (dùng chung cho khung chat và tab File). */
+type BrandIcon = 'word' | 'excel' | 'ppt' | 'pdf' | 'text' | 'code';
+
+const BRAND_EXT: Record<BrandIcon, string[]> = {
+  word: ['doc', 'docx', 'docm', 'dot', 'dotx', 'odt', 'rtf'],
+  excel: ['xls', 'xlsx', 'xlsm', 'xlsb', 'xlt', 'xltx', 'csv', 'ods'],
+  ppt: ['ppt', 'pptx', 'pptm', 'pps', 'ppsx', 'potx', 'odp'],
+  pdf: ['pdf'],
+  text: ['txt', 'md', 'log'],
+  code: [],
+};
+
+const brandOf = (ext: string): BrandIcon | null => {
+  for (const key of Object.keys(BRAND_EXT) as BrandIcon[]) if (BRAND_EXT[key].includes(ext)) return key;
+  return fileCategory(ext).icon === 'code' ? 'code' : null;
+};
+
+/** Trang tài liệu có góc gấp; dùng chung cho các biểu tượng bên dưới. */
+const Page: React.FC<{ fill: string; fold: string; stroke?: string }> = ({ fill, fold, stroke }) => (
+  <>
+    <path d="M12 4h17l9 9v29a2 2 0 0 1-2 2H12a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" fill={fill} stroke={stroke} strokeWidth={stroke ? 1.2 : 0} />
+    <path d="M29 4v7a2 2 0 0 0 2 2h7z" fill={fold} />
+  </>
+);
+
+/** Ô chữ Office nằm lệch trái bên dưới như logo Microsoft 365. */
+const OfficeTile: React.FC<{ page: string; fold: string; tile: string; letter: string }> = ({ page, fold, tile, letter }) => (
+  <>
+    <Page fill={page} fold={fold} />
+    <rect x="3" y="15" width="24" height="24" rx="3.5" fill={tile} />
+    <text x="15" y="33" textAnchor="middle" fontSize="17" fontWeight="800" fill="#fff" fontFamily="Segoe UI, Arial, sans-serif">
+      {letter}
+    </text>
+  </>
+);
+
+const BrandSvg: React.FC<{ brand: BrandIcon; ext: string; className: string }> = ({ brand, ext, className }) => {
+  let inner: React.ReactNode;
+  switch (brand) {
+    case 'word':
+      inner = (
+        <>
+          <OfficeTile page="#41a5ee" fold="#a8d5fa" tile="#185abd" letter="W" />
+          <path d="M30 22h6M30 27h6M30 32h6M30 37h6" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" opacity=".85" />
+        </>
+      );
+      break;
+    case 'excel':
+      inner = (
+        <>
+          <OfficeTile page="#33c481" fold="#9be3c0" tile="#107c41" letter="X" />
+          <path d="M30 22h6M30 27h6M30 32h6M30 37h6" stroke="#fff" strokeWidth="1.8" strokeLinecap="round" opacity=".85" />
+        </>
+      );
+      break;
+    case 'ppt':
+      inner = (
+        <>
+          <OfficeTile page="#ff8f6b" fold="#ffd0c0" tile="#c43e1c" letter="P" />
+          <circle cx="33" cy="30" r="5" fill="none" stroke="#fff" strokeWidth="1.8" opacity=".85" />
+        </>
+      );
+      break;
+    case 'pdf':
+      inner = (
+        <>
+          <Page fill="#ffffff" fold="#f2b8b5" stroke="#d9d9d9" />
+          <rect x="4" y="22" width="30" height="14" rx="2.5" fill="#e5252a" />
+          <text x="19" y="32.5" textAnchor="middle" fontSize="10" fontWeight="800" fill="#fff" fontFamily="Arial, sans-serif">
+            PDF
+          </text>
+        </>
+      );
+      break;
+    case 'text':
+      inner = (
+        <>
+          <Page fill="#ffffff" fold="#d0d5db" stroke="#cfd4da" />
+          <path d="M16 20h16M16 25h16M16 30h16M16 35h10" stroke="#8b95a1" strokeWidth="2" strokeLinecap="round" />
+        </>
+      );
+      break;
+    default:
+      inner = (
+        <>
+          <Page fill="#6d4cd9" fold="#b9a8f0" />
+          <path d="M21 22l-5 6 5 6M27 22l5 6-5 6" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+          <text x="24" y="42" textAnchor="middle" fontSize="6.5" fontWeight="700" fill="#fff" fontFamily="Arial, sans-serif">
+            {ext.toUpperCase().slice(0, 4)}
+          </text>
+        </>
+      );
+  }
+  return (
+    <svg viewBox="0 0 48 48" className={`${className} shrink-0`} role="img" aria-label={brand}>
+      {inner}
+    </svg>
+  );
+};
+
+/** Biểu tượng theo loại tệp (dùng chung cho khung chat, tab File, tìm kiếm, chuyển tiếp). Word/Excel/PowerPoint/PDF/văn bản/mã nguồn có hình riêng; loại lạ dùng ô mặc định. */
 export const FileTypeIcon: React.FC<{ ext: string; className?: string }> = ({ ext, className = 'w-10 h-10' }) => {
-  const category = fileCategory(ext.toLowerCase());
+  const lower = ext.toLowerCase();
+  const brand = brandOf(lower);
+  if (brand) {
+    return (
+      <span title={fileCategory(lower).label} className="inline-flex shrink-0">
+        <BrandSvg brand={brand} ext={lower} className={className} />
+      </span>
+    );
+  }
+  const category = fileCategory(lower);
   const Icon = ICONS[category.icon];
+  if (category.solid) {
+    return (
+      <div
+        className={`${className} rounded-xl flex items-center justify-center shrink-0 ${category.solid} text-white font-extrabold text-[10px] leading-none select-none`}
+        title={category.label}
+      >
+        {lower.toUpperCase().slice(0, 4) || <Icon className="w-5 h-5" />}
+      </div>
+    );
+  }
   return (
     <div className={`${className} rounded-xl flex items-center justify-center shrink-0 ${category.tone}`} title={category.label}>
       <Icon className="w-5 h-5" />

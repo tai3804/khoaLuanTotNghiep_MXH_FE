@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 
 /**
- * Tùy chỉnh riêng từng cuộc trò chuyện (emoji nhanh, màu chủ đề, tắt chuông), lưu trên trình duyệt của người dùng.
+ * Tùy chỉnh riêng từng cuộc trò chuyện (emoji nhanh, màu chủ đề, tắt chuông, biệt danh), lưu trên trình duyệt của người dùng.
  * Mọi nơi đang mở cùng cuộc trò chuyện (khung chat, hộp thông tin) cập nhật ngay qua sự kiện 'chat_pref_changed'.
  */
-export type ChatPrefKind = 'emoji' | 'theme' | 'muted';
+export type ChatPrefKind = 'emoji' | 'theme' | 'muted' | 'nickname';
 
 export interface ChatThemeOption {
   id: string;

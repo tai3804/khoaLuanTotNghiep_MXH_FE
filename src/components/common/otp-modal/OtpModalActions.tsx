@@ -28,7 +28,7 @@ export const OtpModalActions: React.FC<OtpModalActionsProps> = ({
       <button
         type="submit"
         disabled={loading || code.trim().length !== 6}
-        className="flex-1 py-2.5 px-4 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold rounded-xl shadow transition flex items-center justify-center space-x-1.5 cursor-pointer disabled:opacity-50"
+        className="flex-1 py-2.5 px-4 bg-[#1877f2] hover:bg-[#166fe5] text-white text-xs font-bold rounded-xl shadow transition flex items-center justify-center space-x-1.5 cursor-pointer disabled:opacity-50"
       >
         {loading ? (
           <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />

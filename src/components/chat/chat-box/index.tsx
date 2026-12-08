@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { useChatBoxData } from './useChatBoxData';
+import { useNavigate } from 'react-router-dom';
+import { useChatBoxData, Message } from './useChatBoxData';
 import { ChatBoxHeader } from './ChatBoxHeader';
 import { ChatBoxMessagesList } from './ChatBoxMessagesList';
 import { ChatBoxInputFooter } from './ChatBoxInputFooter';
@@ -11,8 +12,13 @@ import { ChatUser } from './types';
 import { chatPrefId, DEFAULT_EMOJI, DEFAULT_THEME, rememberDirectConversation, themeColor, useChatPref } from './chatPrefs';
 import { aiService, SummarizeMessagesResponse, ChatMessageItemDto } from '../../../services/aiService';
 import { useToast } from '../../../context/ToastContext';
+import { useLanguage } from '../../../context/LanguageContext';
 import { formatAiError } from '../../../utils/apiError';
 import { classifyAttachment } from './chatAttachment';
+import { ChatSearchPanel } from './ChatSearchPanel';
+import { ForwardMessageModal } from './ForwardMessageModal';
+import { NicknameDialog } from './NicknameDialog';
+import type { ChatDetailsTab } from './chat-details/types';
 
 export type { ChatUser };
 export { ChatVoiceRecorder } from './ChatVoiceRecorder';
@@ -26,8 +32,14 @@ export interface ChatBoxProps {
 
 export const ChatBox: React.FC<ChatBoxProps> = ({ friend, onClose, onNavigateProfile, offsetRight }) => {
   const toast = useToast();
+  const isEnUi = useLanguage().language === 'en';
   const [showGroupInfo, setShowGroupInfo] = useState(false);
+  const navigate = useNavigate();
   const [showDetails, setShowDetails] = useState(false);
+  const [detailsTab, setDetailsTab] = useState<ChatDetailsTab>('MEDIA');
+  const [showNickname, setShowNickname] = useState(false);
+  const [showSearch, setShowSearch] = useState(false);
+  const [forwardMsg, setForwardMsg] = useState<Message | null>(null);
   const [currentFriend, setCurrentFriend] = useState<ChatUser>(friend);
 
   useEffect(() => {
@@ -57,6 +69,7 @@ export const ChatBox: React.FC<ChatBoxProps> = ({ friend, onClose, onNavigatePro
     messagesContainerRef,
     firstUnreadId,
     unreadCount,
+    clearUnread,
     scrollToBottom,
     loadingOlder,
     hasMoreMessages,
@@ -78,6 +91,8 @@ export const ChatBox: React.FC<ChatBoxProps> = ({ friend, onClose, onNavigatePro
   }, [conversationId, friend.isGroup, friend.userId, friend.id]);
   const [quickEmoji] = useChatPref('emoji', prefId, DEFAULT_EMOJI);
   const [themeId] = useChatPref('theme', prefId, DEFAULT_THEME.id);
+  // Biệt danh chỉ áp dụng cho chat 1-1 và chỉ lưu trên trình duyệt này
+  const [nickname, setNickname] = useChatPref('nickname', prefId, '');
 
   const isSendingQuickEmojiRef = React.useRef(false);
   const handleQuickReaction = () => {
@@ -94,7 +109,7 @@ export const ChatBox: React.FC<ChatBoxProps> = ({ friend, onClose, onNavigatePro
     ...currentFriend,
     id: partnerProfile?.userId || currentFriend.userId || friend.userId || currentFriend.id,
     userId: partnerProfile?.userId || currentFriend.userId || friend.userId || (!currentFriend.isGroup ? currentFriend.id : undefined),
-    name: partnerProfile?.name || currentFriend.name || friend.name,
+    name: (!currentFriend.isGroup && nickname) || partnerProfile?.name || currentFriend.name || friend.name,
     avatar: partnerProfile?.avatar || currentFriend.avatar || friend.avatar,
     online: friend.online !== undefined ? friend.online : currentFriend.online,
     lastActiveAt: friend.lastActiveAt !== undefined ? friend.lastActiveAt : currentFriend.lastActiveAt,
@@ -190,6 +205,52 @@ export const ChatBox: React.FC<ChatBoxProps> = ({ friend, onClose, onNavigatePro
     handleTriggerSummary();
   };
 
+  const realName = partnerProfile?.name || currentFriend.name || friend.name;
+
+  const openDetails = (tab: ChatDetailsTab) => {
+    setDetailsTab(tab);
+    setShowDetails(true);
+  };
+
+  // Bấm ảnh đại diện: chat 1-1 vào trang cá nhân, nhóm mở thông tin nhóm
+  const handleViewProfile = () => {
+    if (currentFriend.isGroup) {
+      setShowGroupInfo(true);
+      return;
+    }
+    const uid = effectiveFriend.userId || effectiveFriend.id;
+    if (onNavigateProfile) onNavigateProfile(uid);
+    else navigate(`/profile/${uid}`);
+  };
+
+  const senderNameOf = (senderId: string) =>
+    messages.find((m) => m.senderId === senderId && m.senderName)?.senderName || effectiveFriend.name;
+
+  // Nhảy tới tin nhắn trong kết quả tìm kiếm; tin cũ chưa tải thì tải thêm từng trang cho tới khi gặp
+  const handleJumpToMessage = async (messageId: string) => {
+    const find = () =>
+      messagesContainerRef.current?.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(messageId)}"]`) || null;
+    const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    let el = find();
+    for (let i = 0; !el && i < 15; i++) {
+      const loaded = await loadOlderMessages();
+      if (!loaded) break;
+      await wait(350);
+      el = find();
+    }
+    if (!el) {
+      toast.showInfo(isEnUi ? 'Could not find this message in the loaded history.' : 'Không tìm thấy tin nhắn này trong lịch sử đã tải.');
+      return;
+    }
+    setShowSearch(false);
+    await wait(60);
+    el = find();
+    if (!el) return;
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    el.classList.add('bg-yellow-100', 'dark:bg-yellow-500/20');
+    setTimeout(() => el?.classList.remove('bg-yellow-100', 'dark:bg-yellow-500/20'), 1800);
+  };
+
   const customStyle = {
     ...(offsetRight !== undefined ? { right: `${offsetRight}px` } : {}),
     '--chat-accent': themeColor(themeId),
@@ -210,7 +271,7 @@ export const ChatBox: React.FC<ChatBoxProps> = ({ friend, onClose, onNavigatePro
           />
         )}
 
-      <div className="w-full flex-1 min-h-0 md:flex-none md:h-auto md:w-[338px] bg-white dark:bg-[#242526] border border-gray-200 dark:border-[#393a3b] shadow-2xl md:rounded-t-2xl flex flex-col overflow-hidden transition-all duration-200">
+      <div onMouseDown={clearUnread} onFocusCapture={clearUnread} className="w-full flex-1 min-h-0 md:flex-none md:h-auto md:w-[338px] bg-white dark:bg-[#242526] border border-gray-200 dark:border-[#393a3b] shadow-2xl md:rounded-t-2xl flex flex-col overflow-hidden transition-all duration-200">
         <ChatBoxHeader
           friend={effectiveFriend}
           memberCount={groupDetail?.members?.length}
@@ -218,13 +279,16 @@ export const ChatBox: React.FC<ChatBoxProps> = ({ friend, onClose, onNavigatePro
           conversationId={conversationId}
           onMinimize={() => setIsMinimized(true)}
           onClose={onClose}
-          onOpenGroupInfo={currentFriend.isGroup ? () => setShowGroupInfo(true) : undefined}
-          onToggleDetails={() => setShowDetails((prev) => !prev)}
-          showDetails={showDetails}
+          onViewProfile={handleViewProfile}
+          onOpenDetails={openDetails}
+          onEditNickname={() => setShowNickname(true)}
+          nickname={nickname}
           onTriggerSummary={handleToggleSummary}
           isSummarizing={summaryLoading}
           isSummaryOpen={showSummary}
           unreadCount={unreadCount}
+          onToggleSearch={() => setShowSearch((prev) => !prev)}
+          isSearchOpen={showSearch}
         />
 
         <ChatBoxMessagesList
@@ -242,8 +306,20 @@ export const ChatBox: React.FC<ChatBoxProps> = ({ friend, onClose, onNavigatePro
           onEditMessage={handleEditMessage}
           onRecallMessage={handleRecallMessage}
           onDeleteForMe={handleDeleteForMe}
+          onForward={setForwardMsg}
           scrollToBottom={scrollToBottom}
           isPeerTyping={peerTyping}
+          overlay={
+            showSearch ? (
+              <ChatSearchPanel
+                conversationId={conversationId}
+                currentUserId={user?.id ? String(user.id) : undefined}
+                senderName={senderNameOf}
+                onJump={handleJumpToMessage}
+                onClose={() => setShowSearch(false)}
+              />
+            ) : null
+          }
         />
 
         <ChatBoxInputFooter
@@ -271,7 +347,18 @@ export const ChatBox: React.FC<ChatBoxProps> = ({ friend, onClose, onNavigatePro
         conversationId={conversationId}
         memberCount={groupDetail?.members?.length}
         onNavigateProfile={onNavigateProfile}
+        initialTab={detailsTab}
       />
+
+      <NicknameDialog
+        open={showNickname}
+        realName={realName}
+        current={nickname}
+        onSave={setNickname}
+        onClose={() => setShowNickname(false)}
+      />
+
+      <ForwardMessageModal message={forwardMsg} onClose={() => setForwardMsg(null)} />
 
       {showGroupInfo && conversationId && (
         <GroupInfoModal

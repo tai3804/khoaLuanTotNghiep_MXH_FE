@@ -2,8 +2,9 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { groupService, GroupResponse } from '../../../services/groupService';
 import { userService } from '../../../services/userService';
-import { mediaService } from '../../../services/mediaService';
+import { mediaService, preloadImage } from '../../../services/mediaService';
 import { useToast } from '../../../context/ToastContext';
+import { useLanguage } from '../../../context/LanguageContext';
 import { useAuth } from '../../../context/AuthContext';
 
 export interface UseCreateGroupDataProps {
@@ -31,6 +32,8 @@ export const useCreateGroupData = ({ isOpen, onClose, onGroupCreated }: UseCreat
   const [showAdvanced, setShowAdvanced] = useState(false);
   const navigate = useNavigate();
   const toast = useToast();
+  const { language } = useLanguage();
+  const isEn = language === 'en';
 
   useEffect(() => {
     if (isOpen) {
@@ -49,18 +52,27 @@ export const useCreateGroupData = ({ isOpen, onClose, onGroupCreated }: UseCreat
   const handleCoverUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (coverInputRef.current) coverInputRef.current.value = '';
+    // Hiện ngay ảnh xem trước, upload chạy nền
+    const previewUrl = URL.createObjectURL(file);
+    const prevCover = coverUrl;
+    setCoverUrl(previewUrl);
+    setUploadingCover(true);
     try {
-      setUploadingCover(true);
       const media = await mediaService.uploadMedia(file, 'groups');
       if (media?.fileUrl) {
+        await preloadImage(media.fileUrl);
         setCoverUrl(media.fileUrl);
-        toast.showSuccess('Đã tải ảnh bìa lên thành công!');
+        toast.showSuccess((isEn ? 'Cover photo uploaded!' : 'Đã tải ảnh bìa lên thành công!'));
+      } else {
+        setCoverUrl(prevCover);
       }
     } catch (err: any) {
-      toast.showError(err?.message || 'Không thể tải ảnh bìa lên.');
+      setCoverUrl(prevCover);
+      toast.showError(err?.message || (isEn ? 'Could not upload cover photo.' : 'Không thể tải ảnh bìa lên.'));
     } finally {
       setUploadingCover(false);
-      if (coverInputRef.current) coverInputRef.current.value = '';
+      URL.revokeObjectURL(previewUrl);
     }
   };
 
@@ -114,7 +126,11 @@ export const useCreateGroupData = ({ isOpen, onClose, onGroupCreated }: UseCreat
 
   const handleCreateGroup = async () => {
     if (!name.trim()) {
-      toast.showError('Vui lòng nhập tên nhóm cộng đồng.');
+      toast.showError((isEn ? 'Please enter a community name.' : 'Vui lòng nhập tên nhóm cộng đồng.'));
+      return;
+    }
+    if (uploadingCover) {
+      toast.showInfo((isEn ? 'The cover photo is still uploading. Please wait a moment.' : 'Ảnh bìa đang được tải lên, vui lòng đợi trong giây lát.'));
       return;
     }
     try {
@@ -128,7 +144,7 @@ export const useCreateGroupData = ({ isOpen, onClose, onGroupCreated }: UseCreat
         postApprovalRequired,
         rules: rules.trim(),
       });
-      toast.showSuccess(`Đã tạo nhóm "${group.name}" thành công!`);
+      toast.showSuccess(isEn ? `Group "${group.name}" created!` : `Đã tạo nhóm "${group.name}" thành công!`);
       onClose();
       if (onGroupCreated) {
         onGroupCreated(group);
@@ -136,7 +152,7 @@ export const useCreateGroupData = ({ isOpen, onClose, onGroupCreated }: UseCreat
       navigate(`/groups/${group.id}`);
     } catch (error: any) {
       console.error('Failed to create group', error);
-      toast.showError('Không thể tạo nhóm, vui lòng thử lại sau.');
+      toast.showError((isEn ? 'Could not create the group. Please try again later.' : 'Không thể tạo nhóm, vui lòng thử lại sau.'));
     } finally {
       setCreating(false);
     }
