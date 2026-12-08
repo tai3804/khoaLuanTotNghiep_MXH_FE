@@ -199,13 +199,10 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
             }
 
             // Auto-hide/remove post from realtime feed if post was moderated (hidden or deleted)
+            // BE gửi: "đã bị tạm ẩn", "đã bị gỡ bỏ", "đang chờ kiểm duyệt" (nội dung: "bị tạm ẩn vì có dấu hiệu vi phạm"...)
             if (
               newNotif.targetId &&
-              (newNotif.title?.includes('tạm ẩn') ||
-                newNotif.title?.includes('gỡ bỏ') ||
-                newNotif.title?.includes('bị ẩn') ||
-                newNotif.content?.includes('bị ẩn') ||
-                newNotif.content?.includes('gỡ bỏ'))
+              /tạm ẩn|bị ẩn|gỡ bỏ|chờ kiểm duyệt/i.test(`${newNotif.title || ''} ${newNotif.content || ''}`)
             ) {
               window.dispatchEvent(
                 new CustomEvent('post_moderated_hidden', { detail: { postId: newNotif.targetId } })

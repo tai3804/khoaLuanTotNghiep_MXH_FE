@@ -204,6 +204,13 @@ export const userService = {
     return inFlightMyProfilePromise;
   },
 
+  /** Xoá cache hồ sơ của chính mình — gọi khi đăng nhập/đăng xuất để tài khoản sau không nhận lại hồ sơ của tài khoản trước. */
+  clearMyProfileCache: () => {
+    myProfileCache = null;
+    lastMyProfileFetchTime = 0;
+    inFlightMyProfilePromise = null;
+  },
+
   getProfilesBatch: async (userIds: string[]): Promise<Record<string, { name: string; avatar: string }>> => {
     if (!userIds || userIds.length === 0) return {};
     const validIds = Array.from(new Set(userIds.filter((id) => Boolean(id && id !== 'me'))));

@@ -32,7 +32,10 @@ export const ChatAiSummaryBanner: React.FC<ChatAiSummaryBannerProps> = ({
   useLayoutEffect(() => {
     const anchor = panelRef.current?.parentElement;
     if (!anchor) return;
-    const update = () => setMaxHeight(Math.max(160, anchor.getBoundingClientRect().top - 16));
+    // Trên điện thoại khung chat chiếm cả màn hình (không còn chỗ phía trên): bảng nằm dưới thanh tiêu đề và cao tối đa ~55% màn hình
+    const update = () => setMaxHeight(window.matchMedia('(max-width: 767px)').matches
+      ? Math.round(window.innerHeight * 0.55)
+      : Math.max(160, anchor.getBoundingClientRect().top - 16));
     update();
     window.addEventListener('resize', update);
     return () => window.removeEventListener('resize', update);
@@ -64,7 +67,7 @@ export const ChatAiSummaryBanner: React.FC<ChatAiSummaryBannerProps> = ({
     <div
       ref={panelRef}
       style={{ maxHeight }}
-      className="absolute inset-x-0 bottom-full mb-2 flex flex-col bg-white dark:bg-[#242526] border border-gray-200 dark:border-[#393a3b] shadow-2xl rounded-2xl overflow-hidden">
+      className="absolute inset-x-0 bottom-full mb-2 max-md:bottom-auto max-md:top-[60px] max-md:mb-0 max-md:inset-x-2 z-10 flex flex-col bg-white dark:bg-[#242526] border border-gray-200 dark:border-[#393a3b] shadow-2xl rounded-2xl overflow-hidden">
       <div className="flex items-center justify-between gap-2 px-3 py-2.5 border-b border-gray-200 dark:border-[#393a3b] shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           <span className="w-7 h-7 rounded-full bg-[#1877f2]/10 dark:bg-[#4599ff]/15 text-[#1877f2] dark:text-[#4599ff] flex items-center justify-center shrink-0">
