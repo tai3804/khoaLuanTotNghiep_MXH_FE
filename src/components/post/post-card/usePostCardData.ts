@@ -5,7 +5,8 @@ import { useToast } from '../../../context/ToastContext';
 import { Comment, Post } from '../../../types';
 import { postService, userService, fetchAuthorProfile, fetchGroupMeta, groupMetaCache } from '../../../services/api';
 import { useNearViewport } from '../../../utils/useNearViewport';
-import { hidePostLocally } from '../../../utils/hiddenPosts';
+import { hidePostLocally, isPostHidden } from '../../../utils/hiddenPosts';
+import { POST_MODERATED_HIDDEN_EVENT } from '../../../utils/moderationNotice';
 import { getApiErrorMessage } from '../../../utils/apiError';
 
 interface UsePostCardDataProps {
@@ -39,7 +40,7 @@ export const usePostCardData = ({ post, onDeletePost }: UsePostCardDataProps) =>
   const [copied, setCopied] = useState<boolean>(false);
   const [isDeleting, setIsDeleting] = useState<boolean>(false);
   const [isDeleted, setIsDeleted] = useState<boolean>(false);
-  const [isHidden, setIsHidden] = useState<boolean>(false);
+  const [isHidden, setIsHidden] = useState<boolean>(() => isPostHidden(post.id));
   const [showDeleteModal, setShowDeleteModal] = useState<boolean>(false);
 
   const [groupInfo, setGroupInfo] = useState<{ id: string; name: string; coverUrl?: string; privacy?: string } | null>(() => {
@@ -491,6 +492,16 @@ export const usePostCardData = ({ post, onDeletePost }: UsePostCardDataProps) =>
     setComments((prev) => prev.filter((comment) => comment.id !== commentId && comment.parentCommentId !== commentId));
     setCommentsCount((prev) => Math.max(0, prev - 1));
   };
+
+  // Bài bị kiểm duyệt (tạm ẩn / gỡ bỏ): thẻ bài này tự biến mất ở mọi nơi đang hiển thị (bảng tin, trang cá nhân, nhóm...)
+  useEffect(() => {
+    const onModerated = (e: Event) => {
+      const moderatedId = (e as CustomEvent<{ postId?: string }>).detail?.postId;
+      if (moderatedId && String(moderatedId) === String(post.id)) setIsHidden(true);
+    };
+    window.addEventListener(POST_MODERATED_HIDDEN_EVENT, onModerated);
+    return () => window.removeEventListener(POST_MODERATED_HIDDEN_EVENT, onModerated);
+  }, [post.id]);
 
   const handleHidePost = () => {
     hidePostLocally(post.id);
