@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { aiService, AiEvaluationResult, PostAnalysisResult } from '../../../../services/aiService';
 import { AiTab, CreatePostAiAssistantProps, UseCreatePostAiReturn } from './types';
 import { useToast } from '../../../../context/ToastContext';
@@ -23,16 +23,11 @@ export const useCreatePostAi = ({
 
   // Enhance state
   const [style, setStyle] = useState('lịch sự, rõ ràng');
-  const [draftText, setDraftText] = useState(currentContent || '');
+  // Chưa sửa tay thì ô nháp luôn đi theo nội dung bài viết đang soạn
+  const [draftEdit, setDraftText] = useState<string | null>(null);
+  const draftText = draftEdit ?? currentContent;
   const [enhancedText, setEnhancedText] = useState('');
   const [isEnhancing, setIsEnhancing] = useState(false);
-
-  // Sync draftText if currentContent changes and draftText is empty
-  useEffect(() => {
-    if (currentContent && !draftText) {
-      setDraftText(currentContent);
-    }
-  }, [currentContent, draftText]);
 
   // Check state
   const [checkResult, setCheckResult] = useState<AiEvaluationResult | null>(null);

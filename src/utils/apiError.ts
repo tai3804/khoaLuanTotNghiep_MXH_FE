@@ -11,7 +11,11 @@ export const getApiErrorMessage = (err: unknown, fallback: string): string => {
  * Dùng thay cho kết quả mặc định: tính năng AI lỗi thì báo lỗi, không hiển thị nội dung soạn sẵn.
  */
 export const formatAiError = (err: unknown): string => {
-  const status = (err as { response?: { status?: number } } | null)?.response?.status;
+  const { response, code } = (err ?? {}) as { response?: { status?: number }; code?: string };
+  // Không có phản hồi từ máy chủ: không đưa thông báo kỹ thuật của axios ra cho người dùng
+  if (!response && code === 'ECONNABORTED') return 'AI phản hồi quá lâu. Vui lòng thử lại sau ít phút.';
+  if (!response && code === 'ERR_NETWORK') return 'Không kết nối được tới máy chủ. Vui lòng kiểm tra mạng rồi thử lại.';
+  const status = response?.status;
   const detail = getApiErrorMessage(
     err,
     err instanceof Error && err.message ? err.message : 'Không gửi được yêu cầu tới máy chủ.'

@@ -22,7 +22,6 @@ import {
   ShieldCheck,
   ShieldAlert,
   Flag,
-  Sparkles,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { Post } from '../../../types';
@@ -64,12 +63,6 @@ interface PostCardHeaderProps {
   onToggleTranslation?: () => void;
   onEditDate?: () => void;
 }
-
-/** Mã lý do (relevanceReason) do thuật toán xếp hạng bảng tin trả về -> nhãn hiển thị. */
-const AI_REASON_LABELS: Record<string, string> = {
-  collaborative: 'Gợi ý vì những người có sở thích giống bạn cũng quan tâm bài này',
-  content: 'Gợi ý vì bài này giống những bài bạn từng quan tâm',
-};
 
 export const PostCardHeader: React.FC<PostCardHeaderProps> = ({
   post,
@@ -205,10 +198,6 @@ export const PostCardHeader: React.FC<PostCardHeaderProps> = ({
   const [groupBusy, setGroupBusy] = React.useState(false);
   const showPinnedBadge = inGroupPage ? Boolean(post.groupPinned) : isPinned;
 
-  // Lý do đề xuất do AI: chỉ hiện nhãn lọc cộng tác / hồ sơ sở thích.
-  // Nhãn "Gợi ý theo chủ đề bạn vừa tìm: ..." (BE trả sẵn câu) không hiển thị nữa; bài vẫn được ưu tiên như cũ.
-  const aiReason = post.relevanceReason ? AI_REASON_LABELS[post.relevanceReason] : undefined;
-
   const isGroupPost = Boolean(post.groupId);
   const groupName = groupInfo?.name || post.groupName || 'Nhóm';
   const groupCover = groupInfo?.coverUrl || post.groupAvatar || post.groupCover;
@@ -216,18 +205,6 @@ export const PostCardHeader: React.FC<PostCardHeaderProps> = ({
 
   return (
     <div>
-      {/* AI Recommendation Badge (search interest / collaborative filtering / interest profile) */}
-      {aiReason && (
-        <div className="px-3.5 pt-2.5 pb-0 flex items-center justify-between">
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-gradient-to-r from-blue-500/10 via-purple-500/10 to-pink-500/10 text-blue-600 dark:text-blue-400 border border-blue-400/30 dark:border-blue-500/30 shadow-2xs">
-            <Sparkles className="w-3.5 h-3.5 text-purple-500 shrink-0 animate-pulse" />
-            <span className="truncate max-w-[280px] sm:max-w-md" title={aiReason}>
-              {aiReason}
-            </span>
-          </div>
-        </div>
-      )}
-
       {/* Pinned post badge if pinned */}
       {showPinnedBadge && (
         <div className="px-4 pt-3 pb-0 flex items-center gap-1.5 text-xs font-bold text-gray-500 dark:text-[#b0b3b8]">

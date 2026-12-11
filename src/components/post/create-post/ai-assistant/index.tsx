@@ -1,5 +1,5 @@
 import React from 'react';
-import { Sparkles, Wand2, Hash, ShieldCheck, BarChart3, X } from 'lucide-react';
+import { Sparkles, Wand2, Hash, ShieldCheck, BarChart3, PenLine, X } from 'lucide-react';
 import { CreatePostAiAssistantProps, AiTab } from './types';
 import { useCreatePostAi } from './useCreatePostAi';
 import { AiCaptionTab } from './AiCaptionTab';
@@ -7,12 +7,23 @@ import { AiEnhanceTab } from './AiEnhanceTab';
 import { AiHashtagsTab } from './AiHashtagsTab';
 import { AiSafetyCheckTab } from './AiSafetyCheckTab';
 import { AiPostAnalyzerTab } from './AiPostAnalyzerTab';
+import { useLanguage } from '../../../../context/LanguageContext';
+
+const TABS: { id: AiTab; icon: typeof Sparkles; vi: string; en: string }[] = [
+  { id: 'suggest', icon: PenLine, vi: 'Caption', en: 'Caption' },
+  { id: 'enhance', icon: Wand2, vi: 'Trau chuốt', en: 'Polish' },
+  { id: 'hashtags', icon: Hash, vi: 'Hashtag', en: 'Hashtags' },
+  { id: 'analyze', icon: BarChart3, vi: 'Lan tỏa', en: 'Reach' },
+  { id: 'check', icon: ShieldCheck, vi: 'An toàn', en: 'Safety' },
+];
 
 export const CreatePostAiAssistant: React.FC<CreatePostAiAssistantProps> = ({
   currentContent,
   onApplyContent,
   onClose,
 }) => {
+  const { language } = useLanguage();
+  const isEn = language === 'en';
   const {
     tab,
     setTab,
@@ -43,154 +54,101 @@ export const CreatePostAiAssistant: React.FC<CreatePostAiAssistantProps> = ({
     handleAppendHashtags,
   } = useCreatePostAi({ currentContent, onApplyContent });
 
-  const hasContent = Boolean(currentContent?.trim() || draftText?.trim());
-
   return (
-    <div className="p-3 bg-gray-50 dark:bg-[#1e1f20] border border-gray-200 dark:border-[#393a3b] rounded-xl space-y-3">
-      {/* Tab Navigation Header */}
-      <div className="flex items-center justify-between border-b border-gray-200 dark:border-gray-700 pb-2">
-        <div className="flex space-x-2 text-xs font-semibold overflow-x-auto py-0.5 no-scrollbar">
-          <button
-            type="button"
-            onClick={() => setTab('suggest')}
-            className={`flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg transition shrink-0 cursor-pointer ${
-              tab === 'suggest'
-                ? 'bg-blue-600 text-white shadow-xs'
-                : 'text-gray-600 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-800'
-            }`}
-          >
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>Viết Caption</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setTab('enhance')}
-            className={`flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg transition shrink-0 cursor-pointer ${
-              tab === 'enhance'
-                ? 'bg-purple-600 text-white shadow-xs'
-                : 'text-gray-600 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-800'
-            }`}
-          >
-            <Wand2 className="w-3.5 h-3.5" />
-            <span>Trau chuốt câu từ</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setTab('hashtags')}
-            className={`flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg transition shrink-0 cursor-pointer ${
-              tab === 'hashtags'
-                ? 'bg-teal-600 text-white shadow-xs'
-                : 'text-gray-600 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-800'
-            }`}
-          >
-            <Hash className="w-3.5 h-3.5" />
-            <span>Gợi ý Hashtag</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setTab('analyze')}
-            className={`flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg transition shrink-0 cursor-pointer ${
-              tab === 'analyze'
-                ? 'bg-amber-600 text-white shadow-xs'
-                : 'text-gray-600 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-800'
-            }`}
-          >
-            <BarChart3 className="w-3.5 h-3.5" />
-            <span>Độ lan tỏa</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setTab('check')}
-            className={`flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg transition shrink-0 cursor-pointer ${
-              tab === 'check'
-                ? 'bg-blue-700 text-white shadow-xs'
-                : 'text-gray-600 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-800'
-            }`}
-          >
-            <ShieldCheck className="w-3.5 h-3.5" />
-            <span>Kiểm tra an toàn</span>
-          </button>
+    <div className="border border-gray-200 dark:border-[#393a3b] bg-gray-50 dark:bg-[#242526] rounded-xl overflow-hidden">
+      <div className="flex items-center justify-between pl-3 pr-2 py-2">
+        <div className="flex items-center gap-1.5 text-[13px] font-bold text-gray-900 dark:text-[#e4e6eb]">
+          <Sparkles className="w-4 h-4 text-[#1877f2] dark:text-[#4599ff]" />
+          <span>{isEn ? 'AI assistant' : 'Trợ lý AI'}</span>
         </div>
-
         <button
           type="button"
           onClick={onClose}
-          className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 p-1 rounded-full hover:bg-gray-200 dark:hover:bg-gray-700 transition cursor-pointer ml-2"
-          title="Đóng trợ lý AI"
+          className="text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 p-1 rounded-full hover:bg-gray-200 dark:hover:bg-[#3a3b3c] transition-colors cursor-pointer"
+          title={isEn ? 'Close AI assistant' : 'Đóng trợ lý AI'}
+          aria-label={isEn ? 'Close AI assistant' : 'Đóng trợ lý AI'}
         >
           <X className="w-4 h-4" />
         </button>
       </div>
 
-      {/* Tab Panels with stable min-height to prevent jitter when switching tabs */}
-      <div className="min-h-[220px] transition-all duration-200 ease-out flex flex-col justify-start">
+      {/* Chia đều 5 cột để không tab nào bị đẩy ra ngoài khung */}
+      <div role="tablist" className="grid grid-cols-5 border-b border-gray-200 dark:border-[#393a3b]">
+        {TABS.map(({ id, icon: Icon, vi, en }) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            onClick={() => setTab(id)}
+            className={`flex flex-col items-center gap-1 px-1 py-2 border-b-2 -mb-px text-[11px] font-semibold transition-colors cursor-pointer ${
+              tab === id
+                ? 'border-[#1877f2] text-[#1877f2] dark:text-[#4599ff]'
+                : 'border-transparent text-gray-500 dark:text-[#b0b3b8] hover:bg-gray-100 dark:hover:bg-[#3a3b3c]'
+            }`}
+          >
+            <Icon className="w-4 h-4" />
+            <span className="truncate max-w-full">{isEn ? en : vi}</span>
+          </button>
+        ))}
+      </div>
+
+      {/* min-height cố định để khung không giật khi đổi tab */}
+      <div className="p-3 min-h-[220px]">
         {tab === 'suggest' && (
-          <div className="animate-in fade-in duration-150">
-            <AiCaptionTab
-              topic={topic}
-              setTopic={setTopic}
-              tone={tone}
-              setTone={setTone}
-              suggestions={suggestions}
-              isSuggesting={isSuggesting}
-              handleSuggest={handleSuggest}
-              handleApply={handleApply}
-            />
-          </div>
+          <AiCaptionTab
+            topic={topic}
+            setTopic={setTopic}
+            tone={tone}
+            setTone={setTone}
+            suggestions={suggestions}
+            isSuggesting={isSuggesting}
+            handleSuggest={handleSuggest}
+            handleApply={handleApply}
+            hasContent={Boolean(currentContent.trim())}
+          />
         )}
 
         {tab === 'enhance' && (
-          <div className="animate-in fade-in duration-150">
-            <AiEnhanceTab
-              draftText={draftText}
-              setDraftText={setDraftText}
-              style={style}
-              setStyle={setStyle}
-              enhancedText={enhancedText}
-              isEnhancing={isEnhancing}
-              handleEnhance={handleEnhance}
-              handleApply={handleApply}
-            />
-          </div>
+          <AiEnhanceTab
+            draftText={draftText}
+            setDraftText={setDraftText}
+            style={style}
+            setStyle={setStyle}
+            enhancedText={enhancedText}
+            isEnhancing={isEnhancing}
+            handleEnhance={handleEnhance}
+            handleApply={handleApply}
+          />
         )}
 
         {tab === 'hashtags' && (
-          <div className="animate-in fade-in duration-150">
-            <AiHashtagsTab
-              draftText={draftText}
-              setDraftText={setDraftText}
-              hashtags={hashtags}
-              isGeneratingHashtags={isGeneratingHashtags}
-              handleGenerateHashtags={handleGenerateHashtags}
-              handleAppendHashtags={handleAppendHashtags}
-            />
-          </div>
+          <AiHashtagsTab
+            draftText={draftText}
+            setDraftText={setDraftText}
+            hashtags={hashtags}
+            isGeneratingHashtags={isGeneratingHashtags}
+            handleGenerateHashtags={handleGenerateHashtags}
+            handleAppendHashtags={handleAppendHashtags}
+          />
         )}
 
         {tab === 'analyze' && (
-          <div className="animate-in fade-in duration-150">
-            <AiPostAnalyzerTab
-              analysisResult={analysisResult}
-              isAnalyzing={isAnalyzing}
-              handleAnalyze={handleAnalyze}
-              hasContent={hasContent}
-            />
-          </div>
+          <AiPostAnalyzerTab
+            analysisResult={analysisResult}
+            isAnalyzing={isAnalyzing}
+            handleAnalyze={handleAnalyze}
+            hasContent={Boolean(draftText.trim() || currentContent.trim())}
+          />
         )}
 
         {tab === 'check' && (
-          <div className="animate-in fade-in duration-150">
-            <AiSafetyCheckTab
-              checkResult={checkResult}
-              isChecking={isChecking}
-              handleCheck={handleCheck}
-              hasContent={hasContent}
-            />
-          </div>
+          <AiSafetyCheckTab
+            checkResult={checkResult}
+            isChecking={isChecking}
+            handleCheck={handleCheck}
+            hasContent={Boolean(currentContent.trim())}
+          />
         )}
       </div>
     </div>

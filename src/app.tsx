@@ -13,6 +13,7 @@ import { clearPrefetch, warmPages } from './services/prefetch';
 import { websocketService } from './services/websocket';
 import type { FeedMode } from './services/postService';
 import { isPostHidden } from './utils/hiddenPosts';
+import { POST_MODERATED_HIDDEN_EVENT } from './utils/moderationNotice';
 import { AccountLockedScreen } from './components/common/AccountLockedScreen';
 import { Post } from './types';
 import { CallManager } from './components/call/CallManager';
@@ -331,6 +332,8 @@ export const App: React.FC = () => {
       const { tempId, realPost } = e.detail || {};
       if (!tempId || !realPost) return;
       setPosts((prev) => {
+        // Bài vừa đăng đã bị kiểm duyệt ẩn trước khi máy chủ trả về bản chính thức: không cho hiện lại
+        if (isPostHidden(realPost.id)) return prev.filter((p) => p.id !== tempId);
         if (prev.some((p) => p.id === realPost.id)) {
           return prev.filter((p) => p.id !== tempId);
         }
@@ -354,12 +357,12 @@ export const App: React.FC = () => {
     window.addEventListener('feed_post_created', handleFeedPostCreated);
     window.addEventListener('optimistic_post_settled', handleOptimisticSettled);
     window.addEventListener('optimistic_post_failed', handleOptimisticFailed);
-    window.addEventListener('post_moderated_hidden', handlePostModeratedHidden);
+    window.addEventListener(POST_MODERATED_HIDDEN_EVENT, handlePostModeratedHidden);
     return () => {
       window.removeEventListener('feed_post_created', handleFeedPostCreated);
       window.removeEventListener('optimistic_post_settled', handleOptimisticSettled);
       window.removeEventListener('optimistic_post_failed', handleOptimisticFailed);
-      window.removeEventListener('post_moderated_hidden', handlePostModeratedHidden);
+      window.removeEventListener(POST_MODERATED_HIDDEN_EVENT, handlePostModeratedHidden);
     };
   }, []);
 

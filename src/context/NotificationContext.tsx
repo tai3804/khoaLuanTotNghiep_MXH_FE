@@ -7,6 +7,8 @@ import { NotificationItem, NotificationSetting } from '../types/notification';
 import { notificationService } from '../services/notificationService';
 import { onAppResume } from '../utils/appResume';
 import { getWebSocketUrl } from '../utils/wsUrl';
+import { applyModerationNotice } from '../utils/moderationNotice';
+
 import { isChatOpen, isConversationMuted } from '../components/chat/chat-box/chatPrefs';
 import { getFreshAccessToken } from "../utils/freshAccessToken";
 
@@ -201,16 +203,8 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
               return;
             }
 
-            // Auto-hide/remove post from realtime feed if post was moderated (hidden or deleted)
-            // BE gửi: "đã bị tạm ẩn", "đã bị gỡ bỏ", "đang chờ kiểm duyệt" (nội dung: "bị tạm ẩn vì có dấu hiệu vi phạm"...)
-            if (
-              newNotif.targetId &&
-              /tạm ẩn|bị ẩn|gỡ bỏ|chờ kiểm duyệt/i.test(`${newNotif.title || ''} ${newNotif.content || ''}`)
-            ) {
-              window.dispatchEvent(
-                new CustomEvent('post_moderated_hidden', { detail: { postId: newNotif.targetId } })
-              );
-            }
+            // Bài bị kiểm duyệt (tạm ẩn / gỡ bỏ) thì ẩn ngay trên giao diện; được khôi phục thì cho hiện lại
+            applyModerationNotice(newNotif);
             
             // Tin nhắn chat không vào chuông thông báo (giống Facebook: hiện ở biểu tượng tin nhắn); vẫn báo âm thanh/thông báo nổi bên dưới
             if (newNotif.type !== 'NEW_MESSAGE') {

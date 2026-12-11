@@ -26,6 +26,18 @@ export function hidePostLocally(postId: string | number): void {
   }
 }
 
+/** Cho bài hiện lại (ví dụ kiểm duyệt viên vừa khôi phục bài bị tạm ẩn). */
+export function unhidePostLocally(postId: string | number): void {
+  try {
+    const ids = readIds();
+    if (ids.includes(String(postId))) {
+      sessionStorage.setItem(STORAGE_KEY, JSON.stringify(ids.filter((id) => id !== String(postId))));
+    }
+  } catch {
+    // bỏ qua: không ghi được bộ nhớ trình duyệt
+  }
+}
+
 /** Bỏ các bài đã ẩn khỏi một danh sách bài viết. */
 export function withoutHiddenPosts<T extends { id: string }>(posts: T[]): T[] {
   const hidden = new Set(readIds());
