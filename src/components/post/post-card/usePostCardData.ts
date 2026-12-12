@@ -499,27 +499,29 @@ export const usePostCardData = ({ post, onDeletePost }: UsePostCardDataProps) =>
     }
   };
 
-  const submitCommentText = async (text: string, parentCommentId?: string) => {
+  /** Trả về true nếu bình luận đã được gửi đi; false nếu chưa gửi (chưa đăng nhập, bị từ chối...) để nơi gọi giữ lại nội dung người dùng đã gõ. */
+  const submitCommentText = async (text: string, parentCommentId?: string): Promise<boolean> => {
     if (!isAuthenticated) {
       openLoginModal();
-      return;
+      return false;
     }
-    if (!text.trim()) return;
+    if (!text.trim()) return false;
     if (post.isOptimistic || post.id.startsWith('temp-')) {
       toast.showInfo('Bài viết đang được tải lên, vui lòng chờ trong giây lát...');
-      return;
+      return false;
     }
 
     try {
       const added = await postService.addComment(post.id, text.trim(), undefined, parentCommentId);
       setComments((prev) => [...prev, added]);
       setCommentsCount((prev) => prev + 1);
+      return true;
     } catch (err) {
-      // Bị từ chối (vd điểm uy tín thấp: giãn cách bình luận, hết lượt trong ngày): báo lý do, không hiện bình luận giả
+      // Bị từ chối (vd chứa từ cấm, điểm uy tín thấp: giãn cách bình luận, hết lượt trong ngày): báo lý do, không hiện bình luận giả
       const status = (err as { response?: { status?: number } })?.response?.status;
       if (status === 400 || status === 403 || status === 429) {
         toast.showError(getApiErrorMessage(err, 'Không thể gửi bình luận lúc này.'));
-        return;
+        return false;
       }
       const fallback: Comment = {
         id: 'comment-' + Date.now(),
@@ -535,15 +537,19 @@ export const usePostCardData = ({ post, onDeletePost }: UsePostCardDataProps) =>
       };
       setComments((prev) => [...prev, fallback]);
       setCommentsCount((prev) => prev + 1);
+      return true;
     }
   };
 
-  const handleInlineCommentSubmit = async (e: React.FormEvent, parentCommentId?: string) => {
+  const handleInlineCommentSubmit = async (e: React.FormEvent, parentCommentId?: string): Promise<boolean> => {
     e.preventDefault();
-    if (!inlineCommentText.trim()) return;
+    if (!inlineCommentText.trim()) return false;
     const text = inlineCommentText.trim();
     setInlineCommentText('');
-    await submitCommentText(text, parentCommentId);
+    const sent = await submitCommentText(text, parentCommentId);
+    // Không gửi được: trả lại chữ đã gõ để người dùng sửa, trừ khi họ đã bắt đầu gõ nội dung khác
+    if (!sent) setInlineCommentText((current) => (current.trim() ? current : text));
+    return sent;
   };
 
   const updateComment = async (commentId: string, content: string) => {

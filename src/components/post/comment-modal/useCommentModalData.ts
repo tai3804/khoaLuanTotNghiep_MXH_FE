@@ -10,7 +10,8 @@ interface UseCommentModalDataProps {
   userReaction?: string;
   externalTopIcons?: string[];
   comments: Comment[];
-  onSubmitComment: (text: string, parentCommentId?: string) => Promise<void>;
+  /** Trả về false nếu bình luận chưa được gửi (vd bị từ chối) để modal giữ lại nội dung đã gõ. */
+  onSubmitComment: (text: string, parentCommentId?: string) => Promise<boolean | void>;
   onShare?: () => void;
 }
 
@@ -49,13 +50,20 @@ export const useCommentModalData = ({
     setCommentText('');
     setSubmitting(true);
     try {
-      await onSubmitComment(text, replyingTo?.id);
+      const sent = await onSubmitComment(text, replyingTo?.id);
+      if (sent === false) {
+        // Chưa gửi được (lý do đã báo bằng thông báo): trả lại chữ đã gõ, trừ khi người dùng đã gõ nội dung khác
+        setCommentText((current) => (current.trim() ? current : text));
+        inputRef.current?.focus();
+        return;
+      }
       setReplyingTo(null);
       setTimeout(() => {
         commentsEndRef.current?.scrollIntoView({ behavior: 'smooth' });
       }, 100);
     } catch {
       // handled upstream
+      setCommentText((current) => (current.trim() ? current : text));
     } finally {
       setSubmitting(false);
     }
