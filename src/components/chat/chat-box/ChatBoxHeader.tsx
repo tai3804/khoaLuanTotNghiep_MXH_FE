@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Phone, Video, Minus, X, Sparkles, Search, User, Users, Tag, Bell, BellOff, Image as ImageIcon, Palette } from 'lucide-react';
+import { ArrowLeft, Phone, Video, Minus, X, Sparkles, Search, User, Users, Tag, Bell, BellOff, Image as ImageIcon, Palette } from 'lucide-react';
 import { ChatUser } from './types';
 import { UserAvatar } from '../../common/UserAvatar';
 import { GroupAvatar } from '../../common/GroupAvatar';
@@ -126,11 +126,21 @@ export const ChatBoxHeader: React.FC<ChatBoxHeaderProps> = ({
     ? t('chat.activeNow', isEn ? 'Active now' : 'Đang hoạt động')
     : t('chat.offline', isEn ? 'Offline' : 'Ngoại tuyến');
 
-  const callBtn = 'p-1.5 hover:bg-gray-100 dark:hover:bg-[#3a3b3c] rounded-full transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed';
+  const callBtn = 'p-1.5 max-md:p-2.5 hover:bg-gray-100 dark:hover:bg-[#3a3b3c] rounded-full transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed';
 
   return (
     <div className="relative z-40 flex items-center justify-between px-3 py-2.5 bg-white dark:bg-[#242526] border-b border-gray-200 dark:border-[#393a3b] shadow-sm">
       <div ref={menuRef} className="flex items-center space-x-2.5 min-w-0">
+        {/* Điện thoại: cửa sổ chat chiếm cả màn hình, nút quay lại thay cho thu nhỏ/đóng */}
+        <button
+          type="button"
+          data-back-target
+          onClick={onClose}
+          aria-label={isEn ? 'Back' : 'Quay lại'}
+          className="md:hidden -ml-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#1877f2] dark:text-[#4599ff] hover:bg-gray-100 dark:hover:bg-[#3a3b3c] transition cursor-pointer"
+        >
+          <ArrowLeft className="h-5 w-5" />
+        </button>
         {/* Ảnh đại diện: vào thẳng trang cá nhân (nhóm: thông tin nhóm) */}
         <button
           type="button"
@@ -229,7 +239,7 @@ export const ChatBoxHeader: React.FC<ChatBoxHeaderProps> = ({
         )}
       </div>
 
-      <div className="flex items-center space-x-0.5 text-[#1877f2] dark:text-[#4599ff] shrink-0">
+      <div className="flex items-center space-x-0.5 max-md:space-x-1 text-[#1877f2] dark:text-[#4599ff] shrink-0">
         {friend.isGroup ? (
           <>
             <button
@@ -238,7 +248,7 @@ export const ChatBoxHeader: React.FC<ChatBoxHeaderProps> = ({
               className={callBtn}
               title={isEn ? 'Start group voice call' : 'Bắt đầu cuộc gọi thoại nhóm'}
             >
-              <Phone className="w-4 h-4" />
+              <Phone className="w-4 h-4 max-md:w-5 max-md:h-5" />
             </button>
             <button
               onClick={() => handleGroupCall('VIDEO')}
@@ -246,30 +256,30 @@ export const ChatBoxHeader: React.FC<ChatBoxHeaderProps> = ({
               className={callBtn}
               title={isEn ? 'Start group video call' : 'Bắt đầu cuộc gọi video nhóm'}
             >
-              <Video className="w-4 h-4" />
+              <Video className="w-4 h-4 max-md:w-5 max-md:h-5" />
             </button>
           </>
         ) : (
           <>
             <button onClick={handleAudioCall} className={callBtn} title={isEn ? 'Voice call' : 'Cuộc gọi thoại'}>
-              <Phone className="w-4 h-4" />
+              <Phone className="w-4 h-4 max-md:w-5 max-md:h-5" />
             </button>
             <button onClick={handleVideoCall} className={callBtn} title={isEn ? 'Video call' : 'Cuộc gọi video'}>
-              <Video className="w-4 h-4" />
+              <Video className="w-4 h-4 max-md:w-5 max-md:h-5" />
             </button>
           </>
         )}
 
         <button
           onClick={onMinimize}
-          className="p-1.5 hover:bg-gray-100 dark:hover:bg-[#3a3b3c] rounded-full text-gray-400 hover:text-gray-600 dark:hover:text-[#e4e6eb] transition cursor-pointer"
+          className="max-md:hidden p-1.5 hover:bg-gray-100 dark:hover:bg-[#3a3b3c] rounded-full text-gray-400 hover:text-gray-600 dark:hover:text-[#e4e6eb] transition cursor-pointer"
           title={isEn ? 'Minimize' : 'Thu nhỏ'}
         >
           <Minus className="w-4 h-4" />
         </button>
         <button
           onClick={onClose}
-          className="p-1.5 hover:bg-gray-100 dark:hover:bg-[#3a3b3c] rounded-full text-gray-400 hover:text-gray-600 dark:hover:text-[#e4e6eb] transition cursor-pointer"
+          className="max-md:hidden p-1.5 hover:bg-gray-100 dark:hover:bg-[#3a3b3c] rounded-full text-gray-400 hover:text-gray-600 dark:hover:text-[#e4e6eb] transition cursor-pointer"
           title={isEn ? 'Close chat' : 'Đóng chat'}
         >
           <X className="w-4 h-4" />

@@ -23,6 +23,7 @@ interface ChatBoxMessagesListProps {
   onDeleteForMe: (messageId: string) => Promise<void>;
   onForward?: (msg: Message) => void;
   scrollToBottom?: (behavior?: 'auto' | 'smooth') => void;
+  isPeerTyping?: boolean;
   /** Lớp phủ trên danh sách (vd: khung tìm tin nhắn) */
   overlay?: React.ReactNode;
 }
@@ -33,6 +34,7 @@ export const ChatBoxMessagesList: React.FC<ChatBoxMessagesListProps> = ({
   loading,
   user,
   messagesEndRef,
+  isPeerTyping = false,
   messagesContainerRef,
   firstUnreadId,
   unreadCount,
@@ -108,7 +110,7 @@ export const ChatBoxMessagesList: React.FC<ChatBoxMessagesListProps> = ({
       <div
         ref={messagesContainerRef}
         onScroll={handleScroll}
-        className="h-[340px] sm:h-[350px] p-2.5 overflow-y-auto overflow-x-hidden space-y-2 bg-gray-50/50 dark:bg-[#18191a]"
+        className="min-h-0 flex-1 md:h-[350px] md:flex-none p-2.5 overflow-y-auto overflow-x-hidden space-y-2 bg-gray-50/50 dark:bg-[#18191a]"
       >
         {loadingOlder && (
           <div className="py-1 text-center text-[10px] text-gray-400">{t('chat.loadingOlder', 'Đang tải tin nhắn cũ...')}</div>
@@ -175,6 +177,16 @@ export const ChatBoxMessagesList: React.FC<ChatBoxMessagesListProps> = ({
               </React.Fragment>
             );
           })
+        )}
+        {isPeerTyping && (
+          <div className="flex items-center gap-2 px-1 pt-1 text-xs text-gray-500 dark:text-[#b0b3b8]" role="status" aria-live="polite">
+            <span className="inline-flex items-center gap-0.5" aria-hidden="true">
+              <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-current motion-reduce:animate-none [animation-delay:-0.3s]" />
+              <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-current motion-reduce:animate-none [animation-delay:-0.15s]" />
+              <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-current motion-reduce:animate-none" />
+            </span>
+            <span>{friend.name} đang nhập...</span>
+          </div>
         )}
         <div ref={messagesEndRef} />
       </div>

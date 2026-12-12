@@ -5,11 +5,12 @@ import { useAuth } from './AuthContext';
 import { useToast } from './ToastContext';
 import { NotificationItem, NotificationSetting } from '../types/notification';
 import { notificationService } from '../services/notificationService';
-import { store } from '../store/store';
+import { onAppResume } from '../utils/appResume';
 import { getWebSocketUrl } from '../utils/wsUrl';
 import { applyModerationNotice } from '../utils/moderationNotice';
 
 import { isChatOpen, isConversationMuted } from '../components/chat/chat-box/chatPrefs';
+import { getFreshAccessToken } from "../utils/freshAccessToken";
 
 interface NotificationContextType {
   notifications: NotificationItem[];
@@ -141,6 +142,20 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     }
   }, [isAuthenticated, fetchNotifications, fetchSettings]);
 
+  // App quay lại màn hình hoặc có mạng lại: nạp bù thông báo và số chưa đọc đã bỏ lỡ lúc WebView bị tạm dừng / mất kết nối
+  // (sự kiện WebSocket không được phát lại). Nạp ngầm, không bật loading để danh sách đang mở không nháy.
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    return onAppResume(() => {
+      Promise.all([notificationService.getNotifications(1, 30), notificationService.getUnreadCount()])
+        .then(([notifData, count]) => {
+          setNotifications(notifData.content);
+          setUnreadCount(count);
+        })
+        .catch(() => {});
+    });
+  }, [isAuthenticated]);
+
   // UC-NO06: Realtime WebSocket connection via STOMP
   useEffect(() => {
     const token = tokens?.accessToken;
@@ -153,8 +168,9 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     let isSubscribed = true;
     const client = new Client({
       webSocketFactory: () => new SockJS(wsUrl),
-      beforeConnect: () => {
-        const freshToken = store.getState().auth.accessToken;
+      // Token còn hạn cho mỗi lần (nối lại): store chỉ được làm mới khi có request HTTP gặp 401
+      beforeConnect: async () => {
+        const freshToken = await getFreshAccessToken();
         if (freshToken) {
           client.connectHeaders = {
             Authorization: `Bearer ${freshToken}`,
@@ -197,6 +213,12 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
                 return [newNotif, ...prev];
               });
               setUnreadCount((prev) => prev + 1);
+            }
+
+            // Thông báo liên quan tới quan hệ bạn bè: làm mới danh sách lời mời/bạn bè/gợi ý, huy hiệu ở thanh trên và trạng thái
+            // nút kết bạn ở trang cá nhân (các nơi này đã nghe sự kiện friend_status_updated nhưng trước đây chỉ do thao tác cục bộ phát)
+            if (newNotif.type === 'FRIEND_REQUEST' || newNotif.type === 'ACCEPT_FRIEND' || newNotif.type === 'FOLLOW_USER') {
+              window.dispatchEvent(new CustomEvent('friend_status_updated', { detail: { source: 'notification', actorId: newNotif.actorId } }));
             }
 
             // Check if current user is broadcasting or if notification is a comment on a live stream

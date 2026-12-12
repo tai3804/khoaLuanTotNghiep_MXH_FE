@@ -2,6 +2,7 @@ import { useState, useRef, useEffect, useCallback } from 'react';
 import { Post, Comment } from '../../../types';
 import { postService } from '../../../services/api';
 import { useToast } from '../../../context/ToastContext';
+import { getApiErrorMessage } from '../../../utils/apiError';
 import { ReelLikeState } from './types';
 
 interface UseReelsControllerParams {
@@ -276,8 +277,9 @@ export const useReelsController = ({
           commentsBottomRef.current?.scrollIntoView({ behavior: 'smooth' });
         }, 100);
       }
-    } catch {
-      toast.showError('Không thể gửi bình luận, vui lòng thử lại');
+    } catch (err) {
+      // Giữ nguyên chữ đang gõ (ô chỉ xóa khi gửi xong) và báo đúng lý do máy chủ từ chối, vd chứa từ cấm
+      toast.showError(getApiErrorMessage(err, 'Không thể gửi bình luận, vui lòng thử lại'));
     } finally {
       setSubmittingComment(false);
     }

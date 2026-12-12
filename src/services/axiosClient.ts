@@ -1,6 +1,8 @@
 import axios, { AxiosInstance, InternalAxiosRequestConfig } from 'axios';
 import { store } from '../store/store';
 import { clearAuth } from '../store/slices/authSlice';
+import { isNativeApp } from '../utils/platform';
+import { clearNativeRefreshToken } from '../utils/nativeSession';
 import { refreshAccessToken } from './tokenRefresh';
 import { API_TIMEOUT_MS, UPLOAD_TIMEOUT_MS } from '../constants/api';
 
@@ -11,7 +13,8 @@ const ACCOUNT_LOCKED_CODE = 40320;
 
 export const api: AxiosInstance = axios.create({
   baseURL: BASE_URL,
-  withCredentials: true,
+  // Web dùng cookie refresh token; app Android xác thực bằng header Bearer + refresh token trong body.
+  withCredentials: !isNativeApp(),
   timeout: API_TIMEOUT_MS,
   headers: {
     'Content-Type': 'application/json',
@@ -78,6 +81,7 @@ api.interceptors.response.use(
           store.dispatch(clearAuth());
           localStorage.removeItem('user');
           try { localStorage.removeItem('refreshToken'); } catch {}
+          void clearNativeRefreshToken();
           window.dispatchEvent(new Event('auth_session_expired'));
         }
         return Promise.reject(refreshErr);

@@ -1,10 +1,11 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../../../context/AuthContext';
 import { useLanguage } from '../../../context/LanguageContext';
 import { useToast } from '../../../context/ToastContext';
 import { Comment, Post } from '../../../types';
 import { postService, userService, fetchAuthorProfile, fetchGroupMeta, groupMetaCache } from '../../../services/api';
 import { useNearViewport } from '../../../utils/useNearViewport';
+import { liveStreamWebSocketService, PostRealtimeEvent } from '../../../services/liveStreamWebSocket';
 import { hidePostLocally, isPostHidden } from '../../../utils/hiddenPosts';
 import { POST_MODERATED_HIDDEN_EVENT } from '../../../utils/moderationNotice';
 import { getApiErrorMessage } from '../../../utils/apiError';
@@ -275,29 +276,31 @@ export const usePostCardData = ({ post, onDeletePost }: UsePostCardDataProps) =>
       setComments(post.previewComments);
       setLoadingComments(false);
 
-      // Backend chỉ trả authorId cho bình luận xem trước -> tra tên/ảnh bằng 1 request batch
-      const isPlaceholder = (n?: string) => !n || n === 'Thành viên KLTN' || n === 'Người dùng';
-      const needIds = Array.from(
-        new Set(post.previewComments.filter((c) => c.userId && isPlaceholder(c.authorName)).map((c) => c.userId))
+      // Backend chỉ trả authorId cho bình luận (không có tên, ảnh), nên bình luận xem trước hiện "Thành viên KLTN" nếu không tra hồ sơ.
+      // Tra một lượt hàng loạt (có cache dùng chung với danh sách bình luận) rồi thay tên và ảnh đại diện.
+      const isPlaceholderName = (n?: string) => !n || n === 'Thành viên KLTN' || n === 'Thành viên' || n === 'Người dùng';
+      const authorIds = Array.from(
+        new Set(post.previewComments.filter((c) => c.userId && isPlaceholderName(c.authorName)).map((c) => c.userId))
       );
-      if (needIds.length === 0) return;
-      let alive = true;
-      userService
-        .getProfilesBatch(needIds)
-        .then((map) => {
-          if (!alive) return;
-          setComments((prev) =>
-            prev.map((c) =>
-              isPlaceholder(c.authorName) && map[c.userId]
-                ? { ...c, authorName: map[c.userId].name, authorAvatar: map[c.userId].avatar || c.authorAvatar }
-                : c
-            )
-          );
-        })
-        .catch(() => {});
+      let cancelled = false;
+      if (authorIds.length > 0) {
+        userService
+          .getProfilesBatch(authorIds)
+          .then((profiles) => {
+            if (cancelled) return;
+            setComments((prev) =>
+              prev.map((c) => {
+                const profile = profiles[c.userId];
+                if (!profile || !isPlaceholderName(c.authorName)) return c;
+                return { ...c, authorName: profile.name, authorAvatar: profile.avatar || c.authorAvatar };
+              })
+            );
+          })
+          .catch(() => {});
+      }
       return () => {
-        alive = false;
-      };
+        cancelled = true;
+      }; // Không cần gọi API getComments nữa!
     }
 
     if (!nearViewport || !post.id || post.isOptimistic || post.id.startsWith('temp-')) return;
@@ -364,6 +367,67 @@ export const usePostCardData = ({ post, onDeletePost }: UsePostCardDataProps) =>
         .finally(() => setLoadingComments(false));
     }
   }, [showCommentModal, comments.length, post.id, post.isOptimistic, post.commentsCount]);
+
+  // Thời gian thực: bình luận mới/xoá của bài viết đang hiện trên màn hình (máy chủ phát qua Redis -> call-service).
+  // Sự kiện chỉ mang mã định danh + số đếm; nội dung được tải lại qua REST nên quyền xem bài vẫn được kiểm tra ở máy chủ.
+  const commentsRef = useRef<Comment[]>(comments);
+  commentsRef.current = comments;
+  useEffect(() => {
+    if (!nearViewport || !post.id || post.isOptimistic || post.id.startsWith('temp-')) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    const refresh = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        postService
+          .getComments(post.id)
+          .then((fetched) => {
+            if (cancelled || !Array.isArray(fetched)) return;
+            setComments((prev) => {
+              const known = new Map(prev.map((c) => [c.id, c]));
+              // Giữ nguyên tên/ảnh đã tra cho bình luận cũ, chỉ nhận bản mới nhất của nội dung
+              return fetched.map((c) => {
+                const old = known.get(c.id);
+                return old ? { ...c, authorName: old.authorName || c.authorName, authorAvatar: old.authorAvatar || c.authorAvatar } : c;
+              });
+            });
+            setCommentsCount((prev) => Math.max(0, Math.max(prev, fetched.length)));
+          })
+          .catch(() => {});
+      }, 150);
+    };
+
+    const onEvent = (evt: PostRealtimeEvent) => {
+      if (evt.event === 'REACTION_CHANGED') {
+        // Người khác thả/bỏ cảm xúc: cập nhật số đếm. Thao tác của chính mình đã được áp dụng ngay khi bấm.
+        if (typeof evt.likesCount === 'number' && evt.authorId !== user?.id) setLikesCount(evt.likesCount);
+        return;
+      }
+      if (typeof evt.commentCount === 'number') setCommentsCount(evt.commentCount);
+      if (evt.event === 'COMMENT_DELETED' && evt.commentId) {
+        setComments((prev) => prev.filter((c) => c.id !== evt.commentId && c.parentCommentId !== evt.commentId));
+        return;
+      }
+      // Bình luận do chính mình vừa gửi đã có sẵn trong danh sách: không cần tải lại
+      if (evt.commentId && commentsRef.current.some((c) => c.id === evt.commentId)) return;
+      refresh();
+    };
+
+    const unsubscribe = liveStreamWebSocketService.subscribePostEvents(post.id, onEvent);
+    // Kênh rớt rồi nối lại: những bình luận phát lúc đó không được gửi lại
+    const onReconnected = (e: Event) => {
+      const posts = (e as CustomEvent<{ posts?: string[] }>).detail?.posts ?? [];
+      if (posts.includes(post.id)) refresh();
+    };
+    window.addEventListener('kltn_post_ws_reconnected', onReconnected);
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+      window.removeEventListener('kltn_post_ws_reconnected', onReconnected);
+      unsubscribe();
+    };
+  }, [post.id, post.isOptimistic, nearViewport, user?.id]);
 
   const getReactionLabel = (emoji: string) => {
     switch (emoji) {
@@ -435,27 +499,29 @@ export const usePostCardData = ({ post, onDeletePost }: UsePostCardDataProps) =>
     }
   };
 
-  const submitCommentText = async (text: string, parentCommentId?: string) => {
+  /** Trả về true nếu bình luận đã được gửi đi; false nếu chưa gửi (chưa đăng nhập, bị từ chối...) để nơi gọi giữ lại nội dung người dùng đã gõ. */
+  const submitCommentText = async (text: string, parentCommentId?: string): Promise<boolean> => {
     if (!isAuthenticated) {
       openLoginModal();
-      return;
+      return false;
     }
-    if (!text.trim()) return;
+    if (!text.trim()) return false;
     if (post.isOptimistic || post.id.startsWith('temp-')) {
       toast.showInfo('Bài viết đang được tải lên, vui lòng chờ trong giây lát...');
-      return;
+      return false;
     }
 
     try {
       const added = await postService.addComment(post.id, text.trim(), undefined, parentCommentId);
       setComments((prev) => [...prev, added]);
       setCommentsCount((prev) => prev + 1);
+      return true;
     } catch (err) {
-      // Bị từ chối (vd điểm uy tín thấp: giãn cách bình luận, hết lượt trong ngày): báo lý do, không hiện bình luận giả
+      // Bị từ chối (vd chứa từ cấm, điểm uy tín thấp: giãn cách bình luận, hết lượt trong ngày): báo lý do, không hiện bình luận giả
       const status = (err as { response?: { status?: number } })?.response?.status;
       if (status === 400 || status === 403 || status === 429) {
         toast.showError(getApiErrorMessage(err, 'Không thể gửi bình luận lúc này.'));
-        return;
+        return false;
       }
       const fallback: Comment = {
         id: 'comment-' + Date.now(),
@@ -471,15 +537,19 @@ export const usePostCardData = ({ post, onDeletePost }: UsePostCardDataProps) =>
       };
       setComments((prev) => [...prev, fallback]);
       setCommentsCount((prev) => prev + 1);
+      return true;
     }
   };
 
-  const handleInlineCommentSubmit = async (e: React.FormEvent, parentCommentId?: string) => {
+  const handleInlineCommentSubmit = async (e: React.FormEvent, parentCommentId?: string): Promise<boolean> => {
     e.preventDefault();
-    if (!inlineCommentText.trim()) return;
+    if (!inlineCommentText.trim()) return false;
     const text = inlineCommentText.trim();
     setInlineCommentText('');
-    await submitCommentText(text, parentCommentId);
+    const sent = await submitCommentText(text, parentCommentId);
+    // Không gửi được: trả lại chữ đã gõ để người dùng sửa, trừ khi họ đã bắt đầu gõ nội dung khác
+    if (!sent) setInlineCommentText((current) => (current.trim() ? current : text));
+    return sent;
   };
 
   const updateComment = async (commentId: string, content: string) => {

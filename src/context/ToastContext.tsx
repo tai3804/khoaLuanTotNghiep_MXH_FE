@@ -31,9 +31,11 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const id = 'toast-' + Date.now() + '-' + Math.random().toString(36).substr(2, 4);
     setToasts((prev) => [...prev.slice(-4), { id, message, type }]); // Keep max 5 toasts
 
+    // Câu ngắn giữ 3,5 giây; câu dài (vd lý do bị từ chối kèm từ khóa) cần thêm thời gian để đọc xong
+    const visibleMs = Math.min(8000, Math.max(3500, message.length * 60));
     setTimeout(() => {
       removeToast(id);
-    }, 3500);
+    }, visibleMs);
   }, [removeToast]);
 
   const showSuccess = useCallback((message: string) => showToast(message, 'success'), [showToast]);
@@ -49,6 +51,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         {toasts.map((toast) => (
           <div
             key={toast.id}
+            role={toast.type === 'error' || toast.type === 'warning' ? 'alert' : 'status'}
             className={`pointer-events-auto flex items-center justify-between p-3.5 rounded-2xl shadow-xl backdrop-blur-md border text-xs sm:text-sm font-semibold transition-all duration-300 transform translate-y-0 animate-bounce-short ${toast.type === 'success'
                 ? 'bg-emerald-600/95 text-white border-emerald-500/30'
                 : toast.type === 'error'
@@ -63,7 +66,7 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               {toast.type === 'error' && <AlertCircle className="w-5 h-5 shrink-0 text-rose-100" />}
               {toast.type === 'warning' && <AlertTriangle className="w-5 h-5 shrink-0 text-amber-100" />}
               {toast.type === 'info' && <Info className="w-5 h-5 shrink-0 text-blue-100" />}
-              <span className="leading-snug truncate">{toast.message}</span>
+              <span className="leading-snug break-words">{toast.message}</span>
             </div>
             <button
               onClick={() => removeToast(toast.id)}

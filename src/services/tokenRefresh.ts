@@ -2,6 +2,8 @@ import axios from 'axios';
 import { store } from '../store/store';
 import { setAccessToken } from '../store/slices/authSlice';
 import { getDeviceFingerprint } from '../utils/fingerprint';
+import { getClientType, isNativeApp } from '../utils/platform';
+import { getNativeRefreshToken, setNativeRefreshToken } from '../utils/nativeSession';
 
 /**
  * Điểm DUY NHẤT gọi POST /auth/refresh trong toàn bộ giao diện.
@@ -11,6 +13,9 @@ import { getDeviceFingerprint } from '../utils/fingerprint';
  *  - trong một tab: mọi nơi cần làm mới (mở trang, hẹn giờ, quay lại tab, interceptor 401, các WebSocket) dùng chung một
  *    promise đang chạy;
  *  - giữa các tab: khóa Web Locks đảm bảo tab sau chỉ gửi yêu cầu khi tab trước đã nhận cookie refresh token mới.
+ *
+ * Web gửi refresh token bằng cookie HttpOnly; app Android không có cookie nên refresh token nằm trong body và được lưu
+ * ở kho bảo mật native (đọc bên trong khóa, nên luôn lấy token mới nhất sau lần xoay vòng trước).
  */
 const BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api/v1';
 const LOCK_NAME = 'kltn-auth-refresh';
@@ -25,21 +30,35 @@ async function requestNewAccessToken(): Promise<string> {
     deviceFingerprint = localStorage.getItem('deviceFingerprint') || '';
   }
 
-  const res = await axios.post(
-    BASE_URL + '/auth/refresh',
-    {},
-    {
-      withCredentials: true,
-      headers: {
-        'X-Client-Type': 'WEB',
-        'X-Device-Fingerprint': deviceFingerprint,
-      },
+  const native = isNativeApp();
+  let body: { refreshToken?: string } = {};
+  if (native) {
+    const refreshToken = await getNativeRefreshToken();
+    if (!refreshToken) {
+      // Chưa đăng nhập trong app: báo giống phản hồi 401 của server để nơi gọi xử lý như hết phiên.
+      throw Object.assign(new Error('No refresh token stored'), { response: { status: 401 } });
     }
-  );
+    body = { refreshToken };
+  }
+
+  const res = await axios.post(BASE_URL + '/auth/refresh', body, {
+    // Web: cookie HttpOnly. App: token nằm trong body, không dùng cookie.
+    withCredentials: !native,
+    headers: {
+      'X-Client-Type': getClientType(),
+      'X-Device-Fingerprint': deviceFingerprint,
+    },
+  });
+
   const data = res.data?.data || res.data?.result || res.data;
   const newAccessToken: string | undefined = data?.accessToken || data?.token;
   if (!newAccessToken) {
     throw new Error('No access token returned');
+  }
+
+  // Server xoay vòng refresh token: bắt buộc lưu token mới trước hết, token cũ sẽ không dùng lại được.
+  if (native && data?.refreshToken) {
+    await setNativeRefreshToken(data.refreshToken);
   }
   store.dispatch(setAccessToken(newAccessToken));
   return newAccessToken;
@@ -61,3 +80,6 @@ export function refreshAccessToken(): Promise<string> {
   });
   return inflight;
 }
+
+/** Tên cũ của refreshAccessToken, giữ lại cho mã còn gọi theo tên này. */
+export const requestTokenRefresh = refreshAccessToken;

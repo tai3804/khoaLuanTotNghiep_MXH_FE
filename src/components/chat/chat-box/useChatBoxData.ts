@@ -145,6 +145,66 @@ export const useChatBoxData = ({ friend }: UseChatBoxDataProps) => {
   const chatFileInputRef = useRef<HTMLInputElement>(null);
   const chatDocInputRef = useRef<HTMLInputElement>(null);
   const memberProfilesRef = useRef<Record<string, { name: string; avatar: string }>>({});
+  const handledIncomingRef = useRef<Set<string>>(new Set());
+
+  // "Đang nhập": nhận từ người kia (tự tắt sau 4 giây nếu không có thêm) và báo khi mình đang gõ
+  const [peerTyping, setPeerTyping] = useState(false);
+  const peerTypingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    if (!conversationId) return;
+    let active = true;
+    let unsubscribe: (() => void) | null = null;
+    websocketService
+      .subscribeToTyping(conversationId, (evt) => {
+        if (!active || String(evt.userId) === String(user?.id)) return;
+        if (peerTypingTimerRef.current) clearTimeout(peerTypingTimerRef.current);
+        if (evt.typing) {
+          setPeerTyping(true);
+          peerTypingTimerRef.current = setTimeout(() => setPeerTyping(false), 4000);
+        } else {
+          setPeerTyping(false);
+        }
+      })
+      .then((fn) => {
+        if (active) unsubscribe = fn;
+        else fn();
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+      unsubscribe?.();
+      if (peerTypingTimerRef.current) clearTimeout(peerTypingTimerRef.current);
+      setPeerTyping(false);
+    };
+  }, [conversationId, user?.id]);
+
+  const lastTypingSentRef = useRef(0);
+  const typingActiveRef = useRef(false);
+  useEffect(() => {
+    if (!conversationId) return;
+    if (inputText.trim().length > 0) {
+      const now = Date.now();
+      if (now - lastTypingSentRef.current > 2000) {
+        websocketService.sendTyping(conversationId, true);
+        lastTypingSentRef.current = now;
+      }
+      typingActiveRef.current = true;
+      // Dừng gõ 3 giây thì tự báo "đã dừng"
+      const timer = setTimeout(() => {
+        if (typingActiveRef.current) {
+          websocketService.sendTyping(conversationId, false);
+          typingActiveRef.current = false;
+          lastTypingSentRef.current = 0;
+        }
+      }, 3000);
+      return () => clearTimeout(timer);
+    }
+    if (typingActiveRef.current) {
+      websocketService.sendTyping(conversationId, false);
+      typingActiveRef.current = false;
+      lastTypingSentRef.current = 0;
+    }
+  }, [inputText, conversationId]);
 
   // Dùng hàm của ChatContext: vừa báo server vừa đưa số tin chưa đọc trong danh sách chat về 0
   const markConversationAsRead = async (convId: string, messageId?: string) => {
@@ -582,6 +642,16 @@ export const useChatBoxData = ({ friend }: UseChatBoxDataProps) => {
             if (!isSubscribed) return;
             setIsWsLive(true);
 
+            // Đánh dấu đã giao/đã đọc là tác dụng phụ (gọi mạng + cập nhật ChatProvider) nên KHÔNG được đặt trong hàm cập nhật
+            // của setMessages: hàm đó chạy lúc render và có thể chạy hai lần (React cảnh báo "Cannot update a component while
+            // rendering a different component" và request bị gửi lặp). Mỗi tin chỉ xử lý một lần.
+            const receivedId = String(incoming.messageId || incoming.id || '');
+            if (receivedId && String(incoming.senderId) !== String(user?.id) && !handledIncomingRef.current.has(receivedId)) {
+              handledIncomingRef.current.add(receivedId);
+              chatService.markAsDelivered(conversationId, receivedId).catch(() => {});
+              markConversationAsRead(conversationId, receivedId);
+            }
+
             setMessages((prev) => {
               const incomingId = String(incoming.messageId || incoming.id || '');
               const incomingSender = String(incoming.senderId);
@@ -628,11 +698,6 @@ export const useChatBoxData = ({ friend }: UseChatBoxDataProps) => {
                 edited: Boolean(incoming.edited),
                 deleted: Boolean(incoming.deleted || (incoming as any).isDeleted || incoming.type === 'MESSAGE_RECALLED'),
               };
-
-              if (!isCurrentUser && incomingId) {
-                chatService.markAsDelivered(conversationId, incomingId).catch(() => {});
-                markConversationAsRead(conversationId, incomingId);
-              }
 
               if (matchIdx >= 0) {
                 const updated = [...prev];
@@ -769,6 +834,7 @@ export const useChatBoxData = ({ friend }: UseChatBoxDataProps) => {
     messages,
     inputText,
     setInputText,
+    peerTyping,
     isMinimized,
     setIsMinimized,
     loading,

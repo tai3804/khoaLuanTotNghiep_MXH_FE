@@ -27,7 +27,7 @@ interface CommentModalProps {
   loadingComments: boolean;
   onLike: () => void;
   onSelectReaction: (emoji: string) => void;
-  onSubmitComment: (text: string, parentCommentId?: string) => Promise<void>;
+  onSubmitComment: (text: string, parentCommentId?: string) => Promise<boolean | void>;
   onUpdateComment: (commentId: string, content: string) => Promise<void>;
   onDeleteComment: (commentId: string) => Promise<void>;
   onViewProfile?: (userId: string) => void;

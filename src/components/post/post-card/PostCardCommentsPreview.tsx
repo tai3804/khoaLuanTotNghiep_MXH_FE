@@ -21,7 +21,7 @@ interface PostCardCommentsPreviewProps {
   openLoginModal: () => void;
   inlineCommentText: string;
   setInlineCommentText: (text: string) => void;
-  handleInlineCommentSubmit: (e: React.FormEvent, parentCommentId?: string) => void;
+  handleInlineCommentSubmit: (e: React.FormEvent, parentCommentId?: string) => Promise<boolean | void> | void;
   setShowCommentModal: (val: boolean) => void;
   onViewProfile?: (userId: string) => void;
   t: (key: string) => string;
@@ -114,12 +114,15 @@ export const PostCardCommentsPreview: React.FC<PostCardCommentsPreviewProps> = (
     inputRef.current?.focus();
   };
 
-  const onFormSubmit = (e: React.FormEvent) => {
+  const onFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!inlineCommentText.trim()) return;
-    handleInlineCommentSubmit(e, replyingTo?.id);
+    const replyTarget = replyingTo;
+    const pending = handleInlineCommentSubmit(e, replyTarget?.id);
     setReplyingTo(null);
     setShowEmojiPicker(false);
+    // Bị từ chối: chữ đã được trả lại ô soạn, giữ luôn đích trả lời để gửi lại không biến thành bình luận gốc
+    if ((await pending) === false) setReplyingTo((current) => current ?? replyTarget);
   };
 
   const currentUid = String(user?.id || user?.userId || '').toLowerCase().trim();

@@ -346,6 +346,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             };
         
         
+        userService.clearMyProfileCache();
         localStorage.setItem('user', JSON.stringify(userData));
         localStorage.removeItem('isGuest');
         setUser(userData);
@@ -393,6 +394,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             };
         
         
+        userService.clearMyProfileCache();
         localStorage.setItem('user', JSON.stringify(userData));
         localStorage.removeItem('isGuest');
         setUser(userData);
@@ -424,6 +426,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const loginAsGuest = () => {
+    userService.clearMyProfileCache();
     localStorage.setItem('isGuest', 'true');
     setIsGuest(true);
     setUser(null);
@@ -433,6 +436,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const logout = () => {
     authService.logout().catch(() => null);
+    userService.clearMyProfileCache();
     localStorage.removeItem('user');
     
     

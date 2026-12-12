@@ -2,10 +2,12 @@ import React, { createContext, useContext, useState, useRef, useCallback, useEff
 import { useAuth } from './AuthContext';
 import { useToast } from './ToastContext';
 import { Post } from '../types';
-import { postService } from '../services/api';
+import { postService, fetchAuthorProfile } from '../services/api';
+import { getApiErrorMessage } from '../utils/apiError';
 import { callService } from '../services/callService';
 import { liveStreamWebSocketService } from '../services/liveStreamWebSocket';
 import { liveWebRtcService } from '../services/liveWebRtcService';
+import { onAppResume } from '../utils/appResume';
 import { registerHostedRoom } from '../services/liveRoomSettings';
 import {
   HostLiveSession,
@@ -227,6 +229,28 @@ export const LiveStreamProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }
   }, []);
 
+  // Kênh live rớt rồi nối lại (hoặc app vừa quay lại từ nền): bình luận phát trong lúc đó không được gửi lại,
+  // nên nạp bù từ REST cho mọi phòng đang theo dõi. Việc đăng ký lại phòng do liveStreamWebSocketService tự làm.
+  useEffect(() => {
+    const backfill = (rooms: string[]) => {
+      rooms.forEach((roomId) => {
+        void loadPostComments(roomId);
+      });
+    };
+    const handleReconnected = (event: Event) => {
+      backfill((event as CustomEvent<{ rooms?: string[] }>).detail?.rooms ?? []);
+    };
+    window.addEventListener('kltn_live_ws_reconnected', handleReconnected);
+    const offResume = onAppResume(() => {
+      liveStreamWebSocketService.ensureConnected();
+      backfill(liveStreamWebSocketService.getSubscribedRooms());
+    });
+    return () => {
+      window.removeEventListener('kltn_live_ws_reconnected', handleReconnected);
+      offResume();
+    };
+  }, [loadPostComments]);
+
   // Auto-subscribe to WebSocket room whenever an active broadcast exists
   useEffect(() => {
     if (activeBroadcast.isBroadcasting && activeBroadcast.postId) {
@@ -415,7 +439,37 @@ export const LiveStreamProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       if (signalType === 'LIVE_COMMENT') {
         const commentData = sig.payload || sig.comment;
         if (commentData) {
-          handleIncomingComment(targetPostId, commentData);
+          if (commentData.authorId && !commentData.authorName) {
+            // Bình luận do máy chủ phát (sau khi đã lưu): chỉ có mã người gửi, tra tên/ảnh từ bộ nhớ đệm hồ sơ
+            const authorId = String(commentData.authorId);
+            const when = commentData.createdAt ? new Date(commentData.createdAt) : null;
+            const time = when && !Number.isNaN(when.getTime())
+              ? when.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
+              : new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+            void fetchAuthorProfile(authorId)
+              .catch(() => null)
+              .then((profile) => {
+                handleIncomingComment(targetPostId, {
+                  ...commentData,
+                  authorName: profile?.name || 'Người xem',
+                  authorAvatar: profile?.avatar || undefined,
+                  time,
+                });
+              });
+          } else {
+            handleIncomingComment(targetPostId, commentData);
+          }
+        }
+      }
+
+      if (signalType === 'LIVE_COMMENT_DELETED') {
+        const deletedId = sig.payload?.id ? String(sig.payload.id) : '';
+        if (deletedId) {
+          setLiveCommentsMap((prev) => {
+            const list = prev[targetPostId];
+            if (!list || !list.some((c) => c.id === deletedId)) return prev;
+            return { ...prev, [targetPostId]: list.filter((c) => c.id !== deletedId) };
+          });
         }
       }
 
@@ -791,32 +845,37 @@ export const LiveStreamProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         };
       });
 
-      // 2. Lưu vào máy chủ trước (máy chủ có thể từ chối: điểm uy tín thấp, giãn cách, hết lượt trong ngày...),
-      //    lưu được mới phát cho mọi người; bị từ chối thì gỡ bình luận và báo lý do cho chính người gửi.
+      // 2. Không còn tự phát qua WebSocket của mình: người khác có thấy bình luận hay không không được phụ thuộc vào
+      // kết nối của người gửi (rớt mạng, token hết hạn...). Gửi REST; máy chủ lưu rồi phát qua Redis cho cả phòng.
+
+      // 3. Broadcast to same browser tabs via BroadcastChannel
+      try {
+        const ch = new BroadcastChannel(`kltn_live_channel_${postId}`);
+        ch.postMessage({ type: 'LIVE_COMMENT', postId, comment: newComment, payload: newComment });
+        setTimeout(() => ch.close(), 100);
+      } catch {}
+
+      // 4. Persist comment to backend post-service database
       const dbContent = replyTo?.authorName ? `@[${replyTo.authorName}] ${content.trim()}` : content.trim();
       postService
         .addComment(postId, dbContent)
-        .then(() => {
-          try {
-            liveStreamWebSocketService.sendSignal(postId, user?.id || 'viewer_' + Date.now(), null, 'LIVE_COMMENT', {
-              payload: newComment,
-            });
-          } catch (err) {
-            console.warn('[LiveStreamContext] sendLiveComment WS error:', err);
-          }
-          try {
-            const ch = new BroadcastChannel(`kltn_live_channel_${postId}`);
-            ch.postMessage({ type: 'LIVE_COMMENT', postId, comment: newComment, payload: newComment });
-            setTimeout(() => ch.close(), 100);
-          } catch {}
+        .then((saved) => {
+          // Thay mã tạm bằng mã máy chủ; nếu sự kiện do máy chủ phát đã tới trước thì bỏ bản tạm để không bị lặp
+          setLiveCommentsMap((prev) => {
+            const list = prev[postId] || [];
+            const next = list.some((c) => c.id === saved.id)
+              ? list.filter((c) => c.id !== newComment.id)
+              : list.map((c) => (c.id === newComment.id ? { ...c, id: saved.id } : c));
+            return { ...prev, [postId]: next };
+          });
         })
-        .catch((err: any) => {
+        .catch((err) => {
+          // Máy chủ từ chối (điểm uy tín thấp, bị khoá bình luận...): gỡ bình luận tạm và báo lý do
           setLiveCommentsMap((prev) => ({
             ...prev,
             [postId]: (prev[postId] || []).filter((c) => c.id !== newComment.id),
           }));
-          const reason = err?.response?.data?.message || err?.message;
-          toast.showError(reason ? `Bình luận chưa được gửi: ${reason}` : 'Bình luận chưa được gửi, vui lòng thử lại.');
+          toast.showError(getApiErrorMessage(err, 'Không gửi được bình luận. Vui lòng thử lại.'));
         });
     },
     [user, toast]

@@ -38,6 +38,7 @@ const SupportInboxPage = lazy(() => import('./pages/SupportInboxPage').then((m) 
 const SavedPage = lazy(() => import('./pages/SavedPage').then((m) => ({ default: m.SavedPage })));
 const InterestMapPage = lazy(() => import('./pages/InterestMapPage').then((m) => ({ default: m.InterestMapPage })));
 const PostDetailPage = lazy(() => import('./pages/PostDetailPage').then((m) => ({ default: m.PostDetailPage })));
+const NotFoundPage = lazy(() => import('./pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage })));
 const LiveStreamPage = lazy(() => import('./pages/LiveStreamPage').then((m) => ({ default: m.LiveStreamPage })));
 const RateLimitTestPage = lazy(() => import('./pages/RateLimitTestPage').then((m) => ({ default: m.RateLimitTestPage })));
 
@@ -61,6 +62,7 @@ export const App: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const isLivePage = location.pathname.startsWith('/live/');
+  const isAuthPage = location.pathname.startsWith('/auth');
 
   const [activeSidebarFilter, setActiveSidebarFilter] = useState<string>('all');
   const [feedCategory, setFeedCategory] = useState<'all' | 'recent' | 'popular'>('all');
@@ -724,11 +726,13 @@ export const App: React.FC = () => {
         />
         <Route path="/live/:postId" element={<LiveStreamPage />} />
         <Route path="/test" element={<RateLimitTestPage />} />
+        <Route path="*" element={<NotFoundPage />} />
       </Routes>
       </Suspense>
 
       {/* Upgraded Mobile Bottom Navigation Bar */}
-      {!isLivePage && (
+      {/* Trang đăng nhập/đăng ký chưa có tài khoản để điều hướng: không hiện thanh dưới */}
+      {!isLivePage && !isAuthPage && (
         <MobileBottomNav
         activeNavTab={activeNavTab}
         onTabChange={handleTabChange}

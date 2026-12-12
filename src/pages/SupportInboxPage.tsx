@@ -188,7 +188,7 @@ export const SupportInboxPage: React.FC<SupportInboxPageProps> = ({
     return moderatedItems.filter(
       (item) =>
         item.content?.toLowerCase().includes(q) ||
-        item.moderationReason?.toLowerCase().includes(q) ||
+        item.reason?.toLowerCase().includes(q) ||
         item.appealMessage?.toLowerCase().includes(q) ||
         item.postId?.toLowerCase().includes(q)
     );
@@ -378,9 +378,9 @@ export const SupportInboxPage: React.FC<SupportInboxPageProps> = ({
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <h3 className="text-sm font-bold text-gray-900 dark:text-white">{actionLabel(item.moderationAction)}</h3>
+                        <h3 className="text-sm font-bold text-gray-900 dark:text-white">{actionLabel(item.action)}</h3>
                         <p className="mt-0.5 text-xs text-gray-500 dark:text-[#b0b3b8]">
-                          {item.moderationReason || 'Nội dung đã bị kiểm duyệt'}
+                          {item.reason || 'Nội dung đã bị kiểm duyệt'}
                           {item.updatedAt && ` · ${new Date(item.updatedAt).toLocaleString('vi-VN')}`}
                         </p>
                       </div>
@@ -414,16 +414,16 @@ export const SupportInboxPage: React.FC<SupportInboxPageProps> = ({
                       {item.content || 'Nội dung bài viết không còn khả dụng.'}
                     </p>
 
-                    {(item.appealMessage || item.appealReviewNote) && (
+                    {(item.appealMessage || item.reviewNote) && (
                       <div className="rounded-xl bg-gray-50 dark:bg-[#18191a] px-3.5 py-2.5 text-xs space-y-1">
                         {item.appealMessage && (
                           <p className="text-gray-700 dark:text-[#e4e6eb]">
                             <span className="font-semibold">Kháng nghị của bạn:</span> {item.appealMessage}
                           </p>
                         )}
-                        {item.appealReviewNote && (
+                        {item.reviewNote && (
                           <p className="text-gray-600 dark:text-[#b0b3b8]">
-                            <span className="font-semibold">Phản hồi:</span> {item.appealReviewNote}
+                            <span className="font-semibold">Phản hồi:</span> {item.reviewNote}
                           </p>
                         )}
                       </div>

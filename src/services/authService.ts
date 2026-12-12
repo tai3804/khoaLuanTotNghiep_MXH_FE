@@ -1,6 +1,17 @@
 import { api } from './axiosClient';
 import { getDeviceFingerprint, getDeviceName } from '../utils/fingerprint';
 import { refreshAccessToken } from './tokenRefresh';
+import { getClientType, isNativeApp } from '../utils/platform';
+import { clearNativeRefreshToken, setNativeRefreshToken } from '../utils/nativeSession';
+
+/** Trong app Android, lưu refresh token server trả trong body (không có cookie) vào kho bảo mật native. */
+const persistNativeRefreshToken = async (responseBody: any): Promise<void> => {
+  if (!isNativeApp()) return;
+  const result = responseBody?.data || responseBody?.result || responseBody;
+  if (result?.refreshToken) {
+    await setNativeRefreshToken(result.refreshToken);
+  }
+};
 
 let devicesCache: any[] | null = null;
 let lastDevicesFetchTime = 0;
@@ -23,10 +34,11 @@ export const authService = {
     };
     const res = await api.post('/auth/login', payload, {
       headers: {
-        'X-Client-Type': 'WEB',
+        'X-Client-Type': getClientType(),
         'X-Device-Fingerprint': deviceFingerprint,
       },
     });
+    await persistNativeRefreshToken(res.data);
     return res.data;
   },
 
@@ -60,7 +72,7 @@ export const authService = {
       const deviceFingerprint = await getDeviceFingerprint();
       await api.post('/auth/logout', { deviceFingerprint }, {
         headers: {
-          'X-Client-Type': 'WEB',
+          'X-Client-Type': getClientType(),
           'X-Device-Fingerprint': deviceFingerprint,
         },
       });
@@ -69,6 +81,7 @@ export const authService = {
     } finally {
       localStorage.removeItem('user');
       localStorage.removeItem('refreshToken');
+      await clearNativeRefreshToken();
     }
   },
 
@@ -144,11 +157,12 @@ export const authService = {
       { mfaToken, otpCode, deviceFingerprint, deviceName },
       {
         headers: {
-          'X-Client-Type': 'WEB',
+          'X-Client-Type': getClientType(),
           'X-Device-Fingerprint': deviceFingerprint,
         },
       }
     );
+    await persistNativeRefreshToken(res.data);
     return res.data;
   },
 

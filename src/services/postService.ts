@@ -2,11 +2,13 @@ import { api } from './axiosClient';
 import { Post, Comment, PostInsights } from '../types';
 import { authorProfileCache, fetchAuthorProfile, userService } from './userService';
 import { groupMetaCache, fetchGroupMeta } from './groupService';
+import { dedupeInFlight } from '../utils/inFlight';
 
 export const savedPostStatusCache: Record<string, boolean> = {};
 const inFlightSavedStatus = new Map<string, Promise<boolean>>();
 const inFlightReactions = new Map<string, Promise<any[]>>();
 const inFlightComments = new Map<string, Promise<Comment[]>>();
+const inFlightPostSearch = new Map<string, Promise<Post[]>>();
 
 // Cache kết quả ngắn hạn: tải sẵn bình luận/cảm xúc khi bài viết hiện ra để mở modal là có ngay.
 const ENGAGEMENT_CACHE_TTL_MS = 60_000;
@@ -1179,33 +1181,23 @@ export const postService = {
 
   searchPosts: (query: string, page = 1, size = 20): Promise<Post[]> => {
     if (!query.trim()) return Promise.resolve([]);
-    // Cùng một truy vấn đang bay thì dùng chung kết quả: React StrictMode (dev) chạy effect hai lần, mỗi lần gọi AI tạo embedding và ghi "search interest" thêm một lượt
-    const key = `${query.trim()}|${page}|${size}`;
-    const running = inFlightSearchPosts.get(key);
-    if (running) return running;
-    const promise = postService.searchPostsRequest(query, page, size).finally(() => {
-      // giữ thêm một lát để lần gọi lặp ngay sau đó vẫn dùng chung
-      setTimeout(() => inFlightSearchPosts.delete(key), 1500);
-    });
-    inFlightSearchPosts.set(key, promise);
-    return promise;
-  },
-
-  searchPostsRequest: async (query: string, page = 1, size = 20): Promise<Post[]> => {
-    try {
-      const res = await api.get('/posts/search', { params: { query, page, size } });
-      const raw = Array.isArray(res.data?.data)
-        ? res.data.data
-        : (res.data?.data?.content || res.data?.result || res.data || []);
-      if (Array.isArray(raw) && raw.length > 0) {
-        const authorIds = Array.from(new Set(raw.map((p: any) => (p.authorId ? String(p.authorId) : null)).filter(Boolean))) as string[];
-        Promise.all(authorIds.map((id) => fetchAuthorProfile(id))).catch(() => {});
-        return raw.map(normalizePost);
+    // Tìm bài viết là phép tìm ngữ nghĩa tốn lượt gọi AI: cùng từ khoá đang tìm dở thì dùng chung một request
+    return dedupeInFlight(inFlightPostSearch, `${query}|${page}|${size}`, async () => {
+      try {
+        const res = await api.get('/posts/search', { params: { query, page, size } });
+        const raw = Array.isArray(res.data?.data)
+          ? res.data.data
+          : (res.data?.data?.content || res.data?.result || res.data || []);
+        if (Array.isArray(raw) && raw.length > 0) {
+          const authorIds = Array.from(new Set(raw.map((p: any) => (p.authorId ? String(p.authorId) : null)).filter(Boolean))) as string[];
+          Promise.all(authorIds.map((id) => fetchAuthorProfile(id))).catch(() => {});
+          return raw.map(normalizePost);
+        }
+        return [];
+      } catch {
+        return [];
       }
-      return [];
-    } catch {
-      return [];
-    }
+    });
   },
 
   // post-service đánh số trang từ 1 (page >= 1); gửi 0 bị lỗi 400 và trang hashtag luôn rỗng

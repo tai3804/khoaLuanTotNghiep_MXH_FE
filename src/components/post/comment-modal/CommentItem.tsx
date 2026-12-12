@@ -6,6 +6,8 @@ import { RichContentRenderer } from '../../common/RichContentRenderer';
 import { TopFanBadge } from '../common/TopFanBadge';
 import { TimeAgo } from '../../common/TimeAgo';
 import { useConfirm } from '../../../context/ConfirmContext';
+import { useToast } from '../../../context/ToastContext';
+import { getApiErrorMessage } from '../../../utils/apiError';
 
 interface CommentItemProps {
   comment: Comment;
@@ -35,6 +37,7 @@ export const CommentItem: React.FC<CommentItemProps> = ({
   onDelete,
 }) => {
   const { confirm } = useConfirm();
+  const toast = useToast();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(c.content);
   const [saving, setSaving] = useState(false);
@@ -59,6 +62,9 @@ export const CommentItem: React.FC<CommentItemProps> = ({
     try {
       await onUpdate(c.id, draft.trim());
       setEditing(false);
+    } catch (err) {
+      // Bị từ chối (vd chứa từ cấm): báo lý do và giữ nguyên chế độ sửa cùng nội dung đang gõ để người dùng chỉnh lại
+      toast.showError(getApiErrorMessage(err, language === 'en' ? 'Could not save the comment.' : 'Không lưu được bình luận.'));
     } finally {
       setSaving(false);
     }

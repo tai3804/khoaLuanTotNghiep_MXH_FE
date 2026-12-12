@@ -55,6 +55,7 @@ export const ChatBox: React.FC<ChatBoxProps> = ({ friend, onClose, onNavigatePro
     user,
     messages,
     inputText,
+    peerTyping,
     setInputText,
     isMinimized,
     setIsMinimized,
@@ -259,7 +260,7 @@ export const ChatBox: React.FC<ChatBoxProps> = ({ friend, onClose, onNavigatePro
 
   return (
     <>
-      <div style={customStyle} className={`${positionClass} shrink-0`}>
+      <div style={customStyle} className={`${positionClass} shrink-0 h-full w-full md:h-auto md:w-auto flex flex-col`}>
         {showSummary && (
           <ChatAiSummaryBanner
             summaryData={summaryData}
@@ -270,7 +271,7 @@ export const ChatBox: React.FC<ChatBoxProps> = ({ friend, onClose, onNavigatePro
           />
         )}
 
-      <div onMouseDown={clearUnread} onFocusCapture={clearUnread} className="w-[325px] sm:w-[338px] bg-white dark:bg-[#242526] border border-gray-200 dark:border-[#393a3b] shadow-2xl rounded-t-2xl flex flex-col overflow-hidden transition-all duration-200">
+      <div onMouseDown={clearUnread} onFocusCapture={clearUnread} className="w-full flex-1 min-h-0 md:flex-none md:h-auto md:w-[338px] bg-white dark:bg-[#242526] border border-gray-200 dark:border-[#393a3b] shadow-2xl md:rounded-t-2xl flex flex-col overflow-hidden transition-all duration-200">
         <ChatBoxHeader
           friend={effectiveFriend}
           memberCount={groupDetail?.members?.length}
@@ -307,6 +308,7 @@ export const ChatBox: React.FC<ChatBoxProps> = ({ friend, onClose, onNavigatePro
           onDeleteForMe={handleDeleteForMe}
           onForward={setForwardMsg}
           scrollToBottom={scrollToBottom}
+          isPeerTyping={peerTyping}
           overlay={
             showSearch ? (
               <ChatSearchPanel
