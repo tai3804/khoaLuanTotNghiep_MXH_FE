@@ -25,6 +25,7 @@ export const sanitizeLocalStorage = (): void => {
       'kltn_pinned_posts',      // Legacy post pins
       'kltn_muted_posts',       // Legacy muted posts
       'kltn_friend_action_status',
+      'friend_action_status',   // Trạng thái lời mời nay lấy từ Redux store
       'kltn_hidden_post_ids',
       'kltn_live_host_session',
       'kltn_prof_mode_enabled',

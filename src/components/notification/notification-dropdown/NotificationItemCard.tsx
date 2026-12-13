@@ -27,7 +27,7 @@ interface NotificationItemCardProps {
   detectedReaction?: string;
   isEn: boolean;
   isMenuOpen: boolean;
-  friendStatus?: 'accepted' | 'rejected';
+  friendStatus?: 'pending' | 'accepted' | 'gone'; // undefined: chưa tải xong
   onItemClick: (item: NotificationItem) => void;
   onAcceptFriend: (e: React.MouseEvent, item: NotificationItem) => void;
   onRejectFriend: (e: React.MouseEvent, item: NotificationItem) => void;
@@ -356,11 +356,11 @@ export const NotificationItemCard: React.FC<NotificationItemCardProps> = ({
                 <Check className="w-3.5 h-3.5" />
                 <span>{isEn ? 'Friend request accepted' : 'Đã chấp nhận lời mời'}</span>
               </span>
-            ) : friendStatus === 'rejected' ? (
+            ) : friendStatus === 'gone' ? (
               <span className="text-xs font-semibold text-gray-500 dark:text-gray-400">
-                {isEn ? 'Request removed' : 'Đã xóa lời mời'}
+                {isEn ? 'Request no longer available' : 'Lời mời không còn hiệu lực'}
               </span>
-            ) : (
+            ) : friendStatus === 'pending' ? (
               <>
                 <button
                   onClick={(e) => onAcceptFriend(e, item)}
@@ -375,7 +375,7 @@ export const NotificationItemCard: React.FC<NotificationItemCardProps> = ({
                   {isEn ? 'Delete' : 'Xóa'}
                 </button>
               </>
-            )}
+            ) : null}
           </div>
         )}
 

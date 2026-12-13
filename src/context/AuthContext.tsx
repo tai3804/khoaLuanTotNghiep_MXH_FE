@@ -39,6 +39,9 @@ export const rolesFromToken = (token: string): string[] => {
   }
 };
 
+// Tải lại cả trang khi rời tài khoản: xoá mọi bộ nhớ đệm trong RAM (bạn bè, liên hệ, thiết bị...) của tài khoản cũ
+const reloadToAuth = () => window.location.replace('/auth');
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const dispatch = useDispatch();
   const accessToken = useSelector((state: RootState) => state.auth.accessToken);
@@ -154,7 +157,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       dispatch(clearAuth());
       setIsGuest(true);
       setLoginModalOpen(false);
-      window.dispatchEvent(new Event('navigate_to_auth'));
+      reloadToAuth();
     };
     window.addEventListener('auth_session_expired', handleExpired);
 
@@ -269,7 +272,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             setUser(null);
             setIsGuest(true);
             setLoginModalOpen(false);
-            window.dispatchEvent(new Event('navigate_to_auth'));
+            reloadToAuth();
           }
         }
       } catch (err: any) {
@@ -434,18 +437,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setLoginModalOpen(false);
   };
 
-  const logout = () => {
-    authService.logout().catch(() => null);
-    userService.clearMyProfileCache();
-    localStorage.removeItem('user');
-    
-    
+  const logout = async () => {
     localStorage.setItem('isGuest', 'true');
-    setUser(null);
-    dispatch(clearAuth());
-    setIsGuest(true);
-    setLoginModalOpen(false);
-    window.dispatchEvent(new Event('navigate_to_auth'));
+    // Đợi server thu hồi phiên xong rồi mới tải lại, nếu không phiên cũ được khôi phục
+    await authService.logout().catch(() => null);
+    localStorage.removeItem('user');
+    reloadToAuth();
   };
 
   const openLoginModal = () => {

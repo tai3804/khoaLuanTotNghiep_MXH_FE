@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { useToast } from '../../../context/ToastContext';
 import { Smartphone, Laptop, Globe, Trash2, RefreshCw, LogOut, ShieldCheck } from 'lucide-react';
 
 interface ActiveDevicesSectionProps {
@@ -7,7 +8,7 @@ interface ActiveDevicesSectionProps {
   devicesError?: string | null;
   revokingId: string | null;
   revokingAll: boolean;
-  fetchDevices: () => void;
+  fetchDevices: () => Promise<boolean>;
   handleRevokeDevice: (deviceId: string) => void;
   handleRevokeAllOthers: () => void;
 }
@@ -22,6 +23,19 @@ export const ActiveDevicesSection: React.FC<ActiveDevicesSectionProps> = ({
   handleRevokeDevice,
   handleRevokeAllOthers,
 }) => {
+  const toast = useToast();
+  const [refreshing, setRefreshing] = useState(false);
+  const spinning = refreshing || loadingDevices;
+
+  // Luôn báo kết quả, kể cả khi danh sách không đổi; xoay tối thiểu 0,6 giây để mắt kịp thấy
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    const [ok] = await Promise.all([fetchDevices(), new Promise((resolve) => setTimeout(resolve, 600))]);
+    setRefreshing(false);
+    if (ok) toast.showSuccess('Đã cập nhật danh sách thiết bị.');
+    else toast.showError('Chưa tải được danh sách thiết bị. Vui lòng thử lại.');
+  };
+
   const currentFingerprint = localStorage.getItem('deviceFingerprint');
   const hasOtherActiveDevices = devices.some(
     (d) => d.status !== 'REVOKED' && d.deviceFingerprint !== currentFingerprint
@@ -68,12 +82,12 @@ export const ActiveDevicesSection: React.FC<ActiveDevicesSectionProps> = ({
           )}
 
           <button
-            onClick={fetchDevices}
-            disabled={loadingDevices}
+            onClick={handleRefresh}
+            disabled={spinning}
             className="p-1.5 rounded-lg text-gray-400 hover:text-gray-700 dark:hover:text-[#e4e6eb] hover:bg-gray-100 dark:hover:bg-[#3a3b3c] transition cursor-pointer shrink-0"
             title="Làm mới danh sách thiết bị"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${loadingDevices ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 ${spinning ? 'animate-spin' : ''}`} />
           </button>
         </div>
       </div>

@@ -30,7 +30,6 @@ export const NotificationDropdown: React.FC<NotificationDropdownProps> = ({
     setActiveMenuId,
     headerMenuOpen,
     setHeaderMenuOpen,
-    friendActionStatus,
     filteredNotifications,
     markAsRead,
     markAllAsRead,
@@ -75,7 +74,6 @@ export const NotificationDropdown: React.FC<NotificationDropdownProps> = ({
         actorProfiles={actorProfiles}
         actorReactions={actorReactions}
         activeMenuId={activeMenuId}
-        friendActionStatus={friendActionStatus}
         isEn={isEn}
         onItemClick={handleItemClick}
         onAcceptFriend={handleAcceptFriend}

@@ -1,4 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
+import { useSelector } from 'react-redux';
+import { RootState } from '../../../store/store';
 import { useAuth } from '../../../context/AuthContext';
 import { useTheme } from '../../../context/ThemeContext';
 import { useLanguage } from '../../../context/LanguageContext';
@@ -31,7 +33,7 @@ export const useHeaderData = ({ onTabChange }: UseHeaderDataProps) => {
   const [msgSearch, setMsgSearch] = useState('');
   const [msgSearchResults, setMsgSearchResults] = useState<ChatUser[]>([]);
   const [msgSearching, setMsgSearching] = useState(false);
-  const [pendingReqCount, setPendingReqCount] = useState(0);
+  const pendingReqCount = useSelector((state: RootState) => state.friend.pendingRequests.length);
 
   const userMenuRef = useRef<HTMLDivElement>(null);
   const msgMenuRef = useRef<HTMLDivElement>(null);
@@ -101,25 +103,6 @@ export const useHeaderData = ({ onTabChange }: UseHeaderDataProps) => {
     }, 300);
     return () => clearTimeout(timer);
   }, [msgSearch]);
-
-  // Fetch pending friend requests on mount & on friend update event
-  useEffect(() => {
-    if (!isAuthenticated) return;
-    const fetchPending = async () => {
-      try {
-        const reqs = await userService.getPendingRequests();
-        setPendingReqCount(Array.isArray(reqs) ? reqs.length : 0);
-      } catch {}
-    };
-
-    fetchPending();
-    const handleFriendUpdate = () => fetchPending();
-    window.addEventListener('friend_status_updated', handleFriendUpdate);
-
-    return () => {
-      window.removeEventListener('friend_status_updated', handleFriendUpdate);
-    };
-  }, [isAuthenticated]);
 
 const handleNavClick = (tab: string) => {
     if (onTabChange) onTabChange(tab);

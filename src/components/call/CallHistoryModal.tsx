@@ -77,6 +77,7 @@ export const CallHistoryModal: React.FC = () => {
     return {
       id: partnerId,
       name:
+        prof?.name || // getProfilesBatch trả {name, avatar}
         prof?.displayName ||
         (prof?.firstName ? `${prof.firstName} ${prof.lastName || ''}`.trim() : prof?.username) ||
         'Người dùng',

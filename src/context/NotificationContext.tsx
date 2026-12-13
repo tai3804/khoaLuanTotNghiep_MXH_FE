@@ -2,6 +2,8 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import { Client } from '@stomp/stompjs';
 import SockJS from 'sockjs-client';
 import { useAuth } from './AuthContext';
+import { useFriendshipSync } from '../store/friendshipSync';
+import { clearFriendsCache } from '../services/userService';
 import { useToast } from './ToastContext';
 import { NotificationItem, NotificationSetting } from '../types/notification';
 import { notificationService } from '../services/notificationService';
@@ -29,6 +31,7 @@ const NotificationContext = createContext<NotificationContextType | undefined>(u
 
 export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, isAuthenticated, tokens } = useAuth();
+  useFriendshipSync(isAuthenticated);
   const { showInfo } = useToast();
 
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
@@ -218,6 +221,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
             // Thông báo liên quan tới quan hệ bạn bè: làm mới danh sách lời mời/bạn bè/gợi ý, huy hiệu ở thanh trên và trạng thái
             // nút kết bạn ở trang cá nhân (các nơi này đã nghe sự kiện friend_status_updated nhưng trước đây chỉ do thao tác cục bộ phát)
             if (newNotif.type === 'FRIEND_REQUEST' || newNotif.type === 'ACCEPT_FRIEND' || newNotif.type === 'FOLLOW_USER') {
+              clearFriendsCache();
               window.dispatchEvent(new CustomEvent('friend_status_updated', { detail: { source: 'notification', actorId: newNotif.actorId } }));
             }
 

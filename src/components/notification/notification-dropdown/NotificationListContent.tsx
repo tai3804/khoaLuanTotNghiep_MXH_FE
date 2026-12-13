@@ -1,8 +1,9 @@
 import React from 'react';
+import { useSelector } from 'react-redux';
+import { RootState } from '../../../store/store';
 import { Inbox } from 'lucide-react';
 import { NotificationItem } from '../../../types/notification';
 import { NotificationItemCard } from './NotificationItemCard';
-import { myFriendIdsMemoryCache } from '../../../services/userService';
 
 interface NotificationListContentProps {
   loading: boolean;
@@ -12,7 +13,6 @@ interface NotificationListContentProps {
   actorProfiles: Record<string, { name: string; avatar: string }>;
   actorReactions?: Record<string, string>;
   activeMenuId: string | null;
-  friendActionStatus: Record<string, 'accepted' | 'rejected'>;
   isEn: boolean;
   onItemClick: (item: NotificationItem) => void;
   onAcceptFriend: (e: React.MouseEvent, item: NotificationItem) => void;
@@ -30,7 +30,6 @@ export const NotificationListContent: React.FC<NotificationListContentProps> = (
   actorProfiles,
   actorReactions,
   activeMenuId,
-  friendActionStatus,
   isEn,
   onItemClick,
   onAcceptFriend,
@@ -39,29 +38,20 @@ export const NotificationListContent: React.FC<NotificationListContentProps> = (
   onMarkAsRead,
   onDismiss,
 }) => {
+  const { pendingRequests, friendIds, loaded, syncing } = useSelector((state: RootState) => state.friend);
+
   const renderItem = (item: NotificationItem) => {
           const profile = item.actorId ? actorProfiles[item.actorId] : undefined;
           const isMenuOpen = activeMenuId === item.id;
-          let cleanUrlId = '';
-          if (item.targetUrl) {
-            const match = item.targetUrl.match(/\/profile\/([a-zA-Z0-9_-]+)/);
-            if (match) cleanUrlId = match[1];
-          }
-          const candidateIds = [
-            item.id,
-            item.actorId,
-            item.targetId,
-            cleanUrlId || undefined,
-          ].filter(Boolean) as string[];
-
-          const isAcceptedInCache = candidateIds.some((id) => myFriendIdsMemoryCache.has(id.toLowerCase()));
-
-          const friendStatus =
-            (isAcceptedInCache ? 'accepted' : undefined) ||
-            friendActionStatus[item.id] ||
-            (item.actorId ? friendActionStatus[item.actorId] : undefined) ||
-            (item.targetId ? friendActionStatus[item.targetId] : undefined) ||
-            (cleanUrlId ? friendActionStatus[cleanUrlId] : undefined);
+          // Trạng thái lời mời lấy từ store chung, khớp với trang cá nhân và cột lời mời
+          const actorId = String(item.actorId || item.targetId || '').toLowerCase();
+          const friendStatus = pendingRequests.some((r) => r.requesterId.toLowerCase() === actorId)
+            ? 'pending'
+            : !loaded || syncing
+            ? undefined
+            : friendIds.includes(actorId)
+            ? 'accepted'
+            : 'gone';
           const detectedReaction =
             actorReactions?.[item.id] ||
             (item.targetId && item.actorId ? actorReactions?.[`${item.targetId}_${item.actorId}`] : undefined);

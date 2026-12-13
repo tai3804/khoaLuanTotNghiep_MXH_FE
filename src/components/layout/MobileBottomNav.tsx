@@ -1,6 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
+import { useSelector } from 'react-redux';
 import { Home, Tv, Users, UsersRound, User as UserIcon } from 'lucide-react';
-import { userService } from '../../services/api';
+import { RootState } from '../../store/store';
 
 interface MobileBottomNavProps {
   activeNavTab: string;
@@ -15,28 +16,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   user,
   onViewProfile,
 }) => {
-  const [pendingCount, setPendingCount] = useState<number>(0);
-
-  useEffect(() => {
-    let mounted = true;
-    const fetchRequests = async () => {
-      try {
-        const reqs = await userService.getPendingRequests();
-        if (mounted && Array.isArray(reqs)) {
-          setPendingCount(reqs.length);
-        }
-      } catch {}
-    };
-
-    fetchRequests();
-
-    const handleUpdate = () => fetchRequests();
-    window.addEventListener('friend_status_updated', handleUpdate);
-    return () => {
-      mounted = false;
-      window.removeEventListener('friend_status_updated', handleUpdate);
-    };
-  }, []);
+  const pendingCount = useSelector((state: RootState) => state.friend.pendingRequests.length);
 
   const navItems = [
     {

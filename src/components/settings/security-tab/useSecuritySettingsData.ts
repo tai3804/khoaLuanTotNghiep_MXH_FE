@@ -84,10 +84,12 @@ export const useSecuritySettingsData = () => {
       const devList = await authService.getDevices(force);
       setDevices(devList);
       rememberPrefetch('security', { devices: devList, mfa: peekPrefetch<any>('security')?.mfa });
+      return true;
     } catch (err: any) {
       console.error('Failed to load devices:', err);
       // Không hiện thông điệp kỹ thuật của máy chủ cho người dùng
       setDevicesError(isEn ? 'Could not load the device list. Please try again.' : 'Chưa tải được danh sách thiết bị. Vui lòng thử lại sau ít giây.');
+      return false;
     } finally {
       setLoadingDevices(false);
     }

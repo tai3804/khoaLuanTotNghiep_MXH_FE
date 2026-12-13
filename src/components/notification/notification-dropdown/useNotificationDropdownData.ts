@@ -3,7 +3,7 @@ import { NotificationItem } from '../../../types/notification';
 import { useNotification } from '../../../context/NotificationContext';
 import { useLanguage } from '../../../context/LanguageContext';
 import { useToast } from '../../../context/ToastContext';
-import { fetchAuthorProfile, authorProfileCache, userService, myFriendIdsMemoryCache } from '../../../services/userService';
+import { fetchAuthorProfile, authorProfileCache, userService } from '../../../services/userService';
 import { postService } from '../../../services/postService';
 
 interface UseNotificationDropdownDataProps {
@@ -11,22 +11,6 @@ interface UseNotificationDropdownDataProps {
   onNavigateSettings?: () => void;
   onNavigateTarget?: (url: string) => void;
 }
-
-const loadSavedFriendStatus = (): Record<string, 'accepted' | 'rejected'> => {
-  try {
-    const raw = localStorage.getItem('friend_action_status') || sessionStorage.getItem('friend_action_status');
-    return raw ? JSON.parse(raw) : {};
-  } catch {
-    return {};
-  }
-};
-
-const saveFriendStatus = (map: Record<string, 'accepted' | 'rejected'>) => {
-  try {
-    localStorage.setItem('friend_action_status', JSON.stringify(map));
-    sessionStorage.setItem('friend_action_status', JSON.stringify(map));
-  } catch {}
-};
 
 const extractCandidateIds = (item: NotificationItem): string[] => {
   let cleanUrlId = '';
@@ -57,7 +41,6 @@ export const useNotificationDropdownData = ({
   const [actorReactions, setActorReactions] = useState<Record<string, string>>({});
   const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
   const [headerMenuOpen, setHeaderMenuOpen] = useState(false);
-  const [friendActionStatus, setFriendActionStatus] = useState<Record<string, 'accepted' | 'rejected'>>(loadSavedFriendStatus);
 
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -145,43 +128,6 @@ export const useNotificationDropdownData = ({
     }
   }, [notifications]);
 
-  // Sync with existing friends from in-memory cache and warm up if needed
-  useEffect(() => {
-    const syncWithCache = () => {
-      if (myFriendIdsMemoryCache.size === 0) return;
-      setFriendActionStatus((prev) => {
-        let changed = false;
-        const next = { ...prev };
-        notifications.forEach((n) => {
-          if (n.type === 'FRIEND_REQUEST') {
-            const ids = extractCandidateIds(n);
-            if (ids.some((id) => myFriendIdsMemoryCache.has(id.toLowerCase()))) {
-              ids.forEach((id) => {
-                if (next[id] !== 'accepted') {
-                  next[id] = 'accepted';
-                  changed = true;
-                }
-              });
-            }
-          }
-        });
-        if (changed) {
-          saveFriendStatus(next);
-          return next;
-        }
-        return prev;
-      });
-    };
-
-    if (myFriendIdsMemoryCache.size > 0) {
-      syncWithCache();
-    } else {
-      userService.getFriends().then(() => {
-        syncWithCache();
-      }).catch(() => {});
-    }
-  }, [notifications]);
-
   const filteredNotifications = notifications.filter((item) => {
     if (activeFilter === 'unread') return !item.isRead;
     return true;
@@ -200,72 +146,29 @@ export const useNotificationDropdownData = ({
 
   const handleAcceptFriend = async (e: React.MouseEvent, item: NotificationItem) => {
     e.stopPropagation();
-    const candidateIds = extractCandidateIds(item);
-    const targetUserId = candidateIds[0];
-    if (!targetUserId) {
-      console.warn('Cannot accept friend request: no actorId or targetId found', item);
-      return;
-    }
-
-    // Optimistically mark as accepted in UI & memory caches immediately
-    setFriendActionStatus((prev) => {
-      const next = { ...prev, [item.id]: 'accepted' as const };
-      candidateIds.forEach((id) => {
-        next[id] = 'accepted';
-      });
-      saveFriendStatus(next);
-      return next;
-    });
-    candidateIds.forEach((id) => myFriendIdsMemoryCache.add(id.toLowerCase()));
+    const requesterId = extractCandidateIds(item)[0];
+    if (!requesterId) return;
     if (!item.isRead) markAsRead(item.id);
-
-    let success = false;
-    for (const candidateId of candidateIds) {
-      try {
-        await userService.acceptFriendRequest(candidateId);
-        success = true;
-        break;
-      } catch (err: any) {
-        const msg = String(err.response?.data?.message || err.message || '').toLowerCase();
-        if (msg.includes('already') || msg.includes('đã') || msg.includes('exist')) {
-          success = true;
-          break;
-        }
-      }
-    }
-
-    if (success) {
+    try {
+      await userService.acceptFriendRequest(requesterId);
       toast.showSuccess(isEn ? 'Friend request accepted!' : 'Đã chấp nhận lời mời kết bạn!');
-      window.dispatchEvent(new CustomEvent('friend_status_updated'));
-    } else {
+    } catch {
       toast.showError(isEn ? 'Failed to accept friend request' : 'Không thể chấp nhận lời mời kết bạn');
     }
+    window.dispatchEvent(new CustomEvent('friend_status_updated'));
   };
 
   const handleRejectFriend = async (e: React.MouseEvent, item: NotificationItem) => {
     e.stopPropagation();
-    const candidateIds = extractCandidateIds(item);
-    const targetUserId = candidateIds[0];
-    if (!targetUserId) return;
-
-    // Optimistically mark as rejected in UI
-    setFriendActionStatus((prev) => {
-      const next = { ...prev, [item.id]: 'rejected' as const };
-      candidateIds.forEach((id) => {
-        next[id] = 'rejected';
-      });
-      saveFriendStatus(next);
-      return next;
-    });
+    const requesterId = extractCandidateIds(item)[0];
+    if (!requesterId) return;
     if (!item.isRead) markAsRead(item.id);
-
-    for (const candidateId of candidateIds) {
-      try {
-        await userService.rejectFriendRequest(candidateId);
-        break;
-      } catch {}
+    try {
+      await userService.rejectFriendRequest(requesterId);
+      toast.showInfo(isEn ? 'Friend request removed' : 'Đã xóa lời mời kết bạn');
+    } catch {
+      toast.showError(isEn ? 'Failed to remove friend request' : 'Không thể xóa lời mời kết bạn');
     }
-    toast.showInfo(isEn ? 'Friend request removed' : 'Đã xóa lời mời kết bạn');
     window.dispatchEvent(new CustomEvent('friend_status_updated'));
   };
 
@@ -283,7 +186,6 @@ export const useNotificationDropdownData = ({
     setActiveMenuId,
     headerMenuOpen,
     setHeaderMenuOpen,
-    friendActionStatus,
     filteredNotifications,
     markAsRead,
     markAllAsRead,

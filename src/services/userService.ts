@@ -1,5 +1,6 @@
 import { api } from './axiosClient';
 import { store } from '../store/store';
+import { requestAccepted, requestRejected, friendRemoved } from '../store/slices/friendSlice';
 import { dedupeInFlight } from '../utils/inFlight';
 
 const inFlightUserSearch = new Map<string, Promise<any[]>>();
@@ -767,6 +768,7 @@ export const userService = {
     try {
       const res = await api.post(`/users/connections/friend-requests/${requestId}/accept`);
       clearFriendsCache();
+      store.dispatch(requestAccepted(requestId));
       // Giữ trạng thái lạc quan thêm vài giây để các nơi kịp tải lại dữ liệu thật, tránh nháy về "Thêm bạn bè"
       setTimeout(() => optimisticFriendIds.delete(key), 5000);
       return res.data;
@@ -780,12 +782,14 @@ export const userService = {
   rejectFriendRequest: async (requestId: string) => {
     const res = await api.post(`/users/connections/friend-requests/${requestId}/reject`);
     clearFriendsCache();
+    store.dispatch(requestRejected(requestId));
     return res.data;
   },
 
   unfriend: async (friendId: string) => {
     const res = await api.delete(`/users/connections/friends/${friendId}`);
     clearFriendsCache();
+    store.dispatch(friendRemoved(friendId));
     return res.data;
   },
 

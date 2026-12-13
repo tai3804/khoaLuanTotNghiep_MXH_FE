@@ -1,4 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
+import { useSelector } from 'react-redux';
+import { RootState } from '../../../store/store';
 import { useLanguage } from '../../../context/LanguageContext';
 import { useAuth } from '../../../context/AuthContext';
 import { useChat } from '../../../context/ChatContext';
@@ -6,10 +8,9 @@ import { ChatUser } from '../../../components/chat/chat-box';
 import { userService } from '../../../services/api';
 import { chatService } from '../../../services/chatService';
 import { websocketService } from '../../../services/websocket';
-import { PendingFriendRequestItem } from './types';
 
 let cachedSidebarContacts: ChatUser[] = [];
-let cachedSidebarRequests: PendingFriendRequestItem[] = [];
+let cachedFriendKey = '';
 let hasFetchedSidebarOnce = false;
 
 export const useSidebarRightData = () => {
@@ -20,7 +21,8 @@ export const useSidebarRightData = () => {
   const groupChats = useMemo(() => conversations.filter((c) => c.isGroup), [conversations]);
 
   const [contacts, setContacts] = useState<ChatUser[]>(() => cachedSidebarContacts);
-  const [pendingRequests, setPendingRequests] = useState<PendingFriendRequestItem[]>(() => cachedSidebarRequests);
+  const pendingRequests = useSelector((state: RootState) => state.friend.pendingRequests);
+  const friendKey = useSelector((state: RootState) => state.friend.friendIds.join());
   const [loading, setLoading] = useState(!hasFetchedSidebarOnce && cachedSidebarContacts.length === 0);
   const [contactSearch, setContactSearch] = useState('');
   const [showSearchInput, setShowSearchInput] = useState(false);
@@ -35,17 +37,13 @@ export const useSidebarRightData = () => {
   useEffect(() => {
     if (!isAuthenticated) {
       setContacts((prev) => (prev.length > 0 ? [] : prev));
-      setPendingRequests((prev) => (prev.length > 0 ? [] : prev));
       return;
     }
 
     const fetchData = async (silent = false) => {
       if (!silent) setLoading(true);
       try {
-        const [friends, requests] = await Promise.all([
-          userService.getFriends().catch(() => []),
-          userService.getPendingRequests().catch(() => []),
-        ]);
+        const friends = await userService.getFriends().catch(() => []);
 
         const friendsList = Array.isArray(friends) ? friends : [];
         const friendIds = friendsList.map((f: any) => f.userId || f.id).filter(Boolean);
@@ -70,9 +68,7 @@ export const useSidebarRightData = () => {
         });
 
         cachedSidebarContacts = mappedContacts;
-        cachedSidebarRequests = Array.isArray(requests) ? requests : [];
         setContacts(mappedContacts);
-        setPendingRequests(cachedSidebarRequests);
       } catch {
         if (!silent) setContacts([]);
       } finally {
@@ -82,13 +78,12 @@ export const useSidebarRightData = () => {
 
 
 
-    if (!hasFetchedSidebarOnce || cachedSidebarContacts.length === 0) {
+    if (!hasFetchedSidebarOnce || cachedSidebarContacts.length === 0 || cachedFriendKey !== friendKey) {
+      const silent = hasFetchedSidebarOnce;
       hasFetchedSidebarOnce = true;
-      fetchData(false);
+      cachedFriendKey = friendKey;
+      fetchData(silent);
     }
-
-    const handleFriendUpdate = () => fetchData(true);
-    window.addEventListener('friend_status_updated', handleFriendUpdate);
 
     const handlePresence = (e: any) => {
       const detail = e.detail;
@@ -110,15 +105,13 @@ export const useSidebarRightData = () => {
     window.addEventListener('user_presence_updated', handlePresence);
 
     return () => {
-      window.removeEventListener('friend_status_updated', handleFriendUpdate);
       window.removeEventListener('user_presence_updated', handlePresence);
     };
-  }, [isAuthenticated, tokens?.accessToken]);
+  }, [isAuthenticated, tokens?.accessToken, friendKey]);
 
   const handleAccept = async (requestId: string) => {
     try {
       await userService.acceptFriendRequest(requestId);
-      setPendingRequests((prev) => prev.filter((r) => r.id !== requestId));
       window.dispatchEvent(new Event('friend_status_updated'));
     } catch {}
   };
@@ -126,7 +119,6 @@ export const useSidebarRightData = () => {
   const handleReject = async (requestId: string) => {
     try {
       await userService.rejectFriendRequest(requestId);
-      setPendingRequests((prev) => prev.filter((r) => r.id !== requestId));
       window.dispatchEvent(new Event('friend_status_updated'));
     } catch {}
   };

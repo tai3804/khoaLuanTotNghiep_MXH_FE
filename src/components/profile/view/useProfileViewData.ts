@@ -6,6 +6,8 @@ import { useLanguage } from '../../../context/LanguageContext';
 import { useConfirm } from '../../../context/ConfirmContext';
 import { userService, postService } from '../../../services/api';
 import { optimisticFriendIds } from '../../../services/userService';
+import { useSelector } from 'react-redux';
+import { RootState } from '../../../store/store';
 import { mediaService, preloadImage } from '../../../services/mediaService';
 import { Post, UserProfile } from '../../../types';
 import { isLivePost } from '../../post/post-card/PostCardContent';
@@ -525,6 +527,12 @@ export const useProfileViewData = ({ userId }: UseProfileViewDataProps) => {
     }
   };
 
+  // Store chung với thông báo: bạn bè và lời mời đang chờ mình
+  const friendStore = useSelector((state: RootState) => state.friend);
+  const profileIds = [profile?.userId, profile?.id, targetUserId, userId].filter(Boolean).map((id) => String(id).toLowerCase());
+  const isStoreFriend = profileIds.some((id) => friendStore.friendIds.includes(id));
+  const hasStoreRequest = friendStore.pendingRequests.some((r) => profileIds.includes(r.requesterId.toLowerCase()));
+
   // Vừa bấm chấp nhận ở thông báo/danh sách nhưng server chưa xong: coi là bạn bè ngay
   const isOptimisticFriend = [profile?.userId, profile?.id, targetUserId, userId].some(
     (id) => id && optimisticFriendIds.has(String(id).toLowerCase())
@@ -532,6 +540,7 @@ export const useProfileViewData = ({ userId }: UseProfileViewDataProps) => {
 
   const isFriend = Boolean(
     isOptimisticFriend ||
+    isStoreFriend ||
     connectionStatus?.isFriend ||
     (profile && myFriends.some((f: any) => {
       const fId = String(f.userId || f.id || '').toLowerCase();
@@ -548,7 +557,8 @@ export const useProfileViewData = ({ userId }: UseProfileViewDataProps) => {
   );
 
   const hasPendingSent = !isOptimisticFriend && Boolean(connectionStatus?.hasPendingSent || friendRequested);
-  const hasPendingReceived = !isOptimisticFriend && Boolean(connectionStatus?.hasPendingReceived);
+  const hasPendingReceived = !isOptimisticFriend && !isStoreFriend &&
+    (friendStore.loaded ? hasStoreRequest : Boolean(connectionStatus?.hasPendingReceived));
 
   // Chỉ mượn tên người đang đăng nhập khi đây là trang của chính họ.
   // Với trang người khác, chưa tải xong thì để trống (header hiện khung chờ) thay vì hiện nhầm tên mình.
