@@ -978,7 +978,9 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
           void refreshSessionParticipants();
           break;
         }
-        terminateCallLocally('Cuộc gọi đã kết thúc');
+        // Chủ phòng đang đổ chuông mà nhận END_CALL từ người khác: máy chủ báo người cuối cùng được mời đã từ chối.
+        const allDeclined = callStateRef.current === 'calling' && callSessionRef.current?.channelType === 'GROUP';
+        terminateCallLocally(allDeclined ? 'Mọi người đã từ chối cuộc gọi' : 'Cuộc gọi đã kết thúc');
         break;
       }
 
