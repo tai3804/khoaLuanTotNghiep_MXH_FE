@@ -35,7 +35,11 @@ class CallWebSocketService {
   private userQueueSub: StompSubscription | null = null;
   private userTopicSub: StompSubscription | null = null;
   private roomSubs: Map<string, StompSubscription> = new Map();
+  /** Các phòng cuộc gọi cần nghe: đăng ký lại sau mỗi lần nối lại, vì đăng ký của kết nối cũ mất khi socket đứt. */
+  private desiredRooms: Map<string, SignalCallback | undefined> = new Map();
   private signalCallbacks: Set<SignalCallback> = new Set();
+  private reconnectListeners: Set<() => void> = new Set();
+  private connectWaiters: Array<(ok: boolean) => void> = [];
   private connectionPromise: Promise<boolean> | null = null;
   private recentSignalKeys: Map<string, number> = new Map();
 
@@ -44,6 +48,28 @@ class CallWebSocketService {
     // it is active but before the underlying socket is connected throws
     // "There is no underlying STOMP connection".
     return this.connected && this.client !== null && this.client.active && this.client.connected;
+  }
+
+  /** Chờ client STOMP đang tự nối lại (mất mạng thoáng qua) thay vì dựng thêm một client thứ hai. */
+  private waitForConnection(timeoutMs: number): Promise<boolean> {
+    if (this.isConnected()) return Promise.resolve(true);
+    return new Promise<boolean>((resolve) => {
+      const waiter = (ok: boolean) => {
+        clearTimeout(timer);
+        resolve(ok);
+      };
+      const timer = setTimeout(() => {
+        this.connectWaiters = this.connectWaiters.filter((item) => item !== waiter);
+        resolve(false);
+      }, timeoutMs);
+      this.connectWaiters.push(waiter);
+    });
+  }
+
+  private flushConnectWaiters(ok: boolean) {
+    const waiters = this.connectWaiters;
+    this.connectWaiters = [];
+    waiters.forEach((waiter) => waiter(ok));
   }
 
   public async connect(userId?: string): Promise<boolean> {
@@ -65,6 +91,11 @@ class CallWebSocketService {
       return this.connectionPromise;
     }
 
+    // Socket vừa đứt nhưng client STOMP vẫn đang tự nối lại: chờ nó, không tạo client mới.
+    if (this.client && this.client.active) {
+      return this.waitForConnection(8000);
+    }
+
     // Redux is intentionally memory-only, so it is empty after a hard reload.
     // Refresh the HttpOnly-cookie session before opening STOMP; otherwise a
     // user who is visibly logged in cannot start or receive any call.
@@ -84,6 +115,11 @@ class CallWebSocketService {
       console.warn('[CallWS] Cannot connect: No token available');
       return false;
     }
+
+    // Trong lúc làm mới phiên có thể đã có lời gọi connect() khác dựng xong client
+    if (this.isConnected()) return true;
+    if (this.connectionPromise) return this.connectionPromise;
+    if (this.client && this.client.active) return this.waitForConnection(8000);
 
     this.connectionPromise = new Promise<boolean>((resolve) => {
       // Connect through API gateway (port 8080) or configured URL
@@ -117,6 +153,11 @@ class CallWebSocketService {
           console.log('[CallWS] Connected successfully to Call WebSocket broker.');
           this.connected = true;
           this.connectionPromise = null;
+          // Kết nối STOMP mới không có đăng ký nào của kết nối trước. Nếu giữ tham chiếu cũ thì subscribeUserChannels
+          // tưởng đã đăng ký rồi bỏ qua, và máy này không nhận được cuộc gọi đến cho tới khi tải lại trang.
+          this.userQueueSub = null;
+          this.userTopicSub = null;
+          this.roomSubs.clear();
 
           let activeUserId = this.currentUserId || getUserIdFromToken();
 
@@ -129,6 +170,14 @@ class CallWebSocketService {
             setTimeout(() => {
               if (this.client === connectedClient && this.isConnected()) {
                 this.subscribeUserChannels(activeUserId!);
+                this.resubscribeRooms();
+                this.reconnectListeners.forEach((listener) => {
+                  try {
+                    listener();
+                  } catch (e) {
+                    console.error('[CallWS] Error in reconnect listener:', e);
+                  }
+                });
               }
             }, 0);
           } else {
@@ -136,6 +185,7 @@ class CallWebSocketService {
           }
 
           resolve(true);
+          this.flushConnectWaiters(true);
         },
         onStompError: (frame) => {
           console.error('[CallWS] STOMP error frame:', frame.headers['message'], frame.body);
@@ -205,28 +255,33 @@ class CallWebSocketService {
     }
   }
 
-  public subscribeCallRoom(callSessionId: string, onRoomSignal?: SignalCallback): () => void {
-    if (!this.isConnected() || !this.client) {
-      return () => {};
-    }
-
+  private subscribeRoomNow(callSessionId: string, onRoomSignal?: SignalCallback) {
+    if (!this.isConnected() || !this.client || this.roomSubs.has(callSessionId)) return;
     const topic = `/topic/call/${callSessionId}`;
-    if (!this.roomSubs.has(callSessionId)) {
-      try {
-        const sub = this.client.subscribe(topic, (msg) => {
-          try {
-            const signal: WebRtcSignal = JSON.parse(msg.body);
-            this.dispatchSignal(signal);
-            onRoomSignal?.(signal);
-          } catch (e) {
-            console.error('[CallWS] Parse room signal error:', e);
-          }
-        });
-        this.roomSubs.set(callSessionId, sub);
-      } catch (err) {
-        console.error(`[CallWS] Failed to subscribe ${topic}:`, err);
-      }
+    try {
+      const sub = this.client.subscribe(topic, (msg) => {
+        try {
+          const signal: WebRtcSignal = JSON.parse(msg.body);
+          this.dispatchSignal(signal);
+          onRoomSignal?.(signal);
+        } catch (e) {
+          console.error('[CallWS] Parse room signal error:', e);
+        }
+      });
+      this.roomSubs.set(callSessionId, sub);
+    } catch (err) {
+      console.error(`[CallWS] Failed to subscribe ${topic}:`, err);
     }
+  }
+
+  private resubscribeRooms() {
+    this.desiredRooms.forEach((callback, callSessionId) => this.subscribeRoomNow(callSessionId, callback));
+  }
+
+  public subscribeCallRoom(callSessionId: string, onRoomSignal?: SignalCallback): () => void {
+    // Ghi nhớ phòng cần nghe kể cả khi socket đang đứt: sẽ đăng ký ngay khi nối lại
+    this.desiredRooms.set(callSessionId, onRoomSignal);
+    this.subscribeRoomNow(callSessionId, onRoomSignal);
 
     return () => {
       this.unsubscribeCallRoom(callSessionId);
@@ -234,6 +289,7 @@ class CallWebSocketService {
   }
 
   public unsubscribeCallRoom(callSessionId: string) {
+    this.desiredRooms.delete(callSessionId);
     const sub = this.roomSubs.get(callSessionId);
     if (sub) {
       try {
@@ -243,6 +299,12 @@ class CallWebSocketService {
     }
   }
 
+  /** Thoát mọi phòng cuộc gọi (gọi khi cuộc gọi kết thúc để không giữ đăng ký của phiên cũ). */
+  public unsubscribeAllCallRooms() {
+    Array.from(this.desiredRooms.keys()).forEach((callSessionId) => this.unsubscribeCallRoom(callSessionId));
+    Array.from(this.roomSubs.keys()).forEach((callSessionId) => this.unsubscribeCallRoom(callSessionId));
+  }
+
   public onSignal(callback: SignalCallback): () => void {
     this.signalCallbacks.add(callback);
     return () => {
@@ -250,14 +312,25 @@ class CallWebSocketService {
     };
   }
 
+  /** Gọi mỗi khi kênh cuộc gọi (nối lại) sẵn sàng: nơi nghe dùng để lấy lại cuộc gọi đang đổ chuông đã lỡ trong lúc đứt. */
+  public onReconnect(listener: () => void): () => void {
+    this.reconnectListeners.add(listener);
+    return () => {
+      this.reconnectListeners.delete(listener);
+    };
+  }
+
   private dispatchSignal(signal: WebRtcSignal) {
     // The server deliberately publishes to the authenticated user queue and a
     // topic fallback.  A client subscribed to both must process that one
     // logical signal only once (especially INCOMING_CALL and REJECT).
+    // `timestamp` do máy chủ đóng một lần cho mỗi tín hiệu nên hai bản sao (queue + topic) trùng khoá, còn hai lần bật/tắt
+    // camera liên tiếp có timestamp khác nhau thì không bị coi là trùng.
     const key = [
       signal.callSessionId,
       signal.senderId || '',
       signal.signalType,
+      signal.timestamp || '',
       JSON.stringify(signal.sdp || signal.candidate || {
         audioMuted: signal.audioMuted,
         videoMuted: signal.videoMuted,
@@ -332,8 +405,11 @@ class CallWebSocketService {
     this.userQueueSub = null;
     this.userTopicSub = null;
     this.roomSubs.clear();
-    this.signalCallbacks.clear();
+    this.desiredRooms.clear();
     this.recentSignalKeys.clear();
+    this.flushConnectWaiters(false);
+    // signalCallbacks và reconnectListeners do React đăng ký theo vòng đời component: không xoá ở đây, nếu không đăng xuất
+    // rồi đăng nhập lại (hay isAuthenticated nhấp nháy khi làm mới token) sẽ làm CallContext điếc vĩnh viễn.
   }
 }
 

@@ -1,4 +1,5 @@
 import { api } from './axiosClient';
+import { AUTH_FLOW_TIMEOUT_MS } from '../constants/api';
 import { getDeviceFingerprint, getDeviceName } from '../utils/fingerprint';
 import { refreshAccessToken } from './tokenRefresh';
 import { getClientType, isNativeApp } from '../utils/platform';
@@ -43,12 +44,12 @@ export const authService = {
   },
 
   sendRegisterOtp: async (email: string) => {
-    const res = await api.post('/auth/register/send-otp', { email });
+    const res = await api.post('/auth/register/send-otp', { email }, { timeout: AUTH_FLOW_TIMEOUT_MS });
     return res.data;
   },
 
   verifyRegisterOtp: async (email: string, otpCode: string) => {
-    const res = await api.post('/auth/register/verify-otp', { email, otpCode });
+    const res = await api.post('/auth/register/verify-otp', { email, otpCode }, { timeout: AUTH_FLOW_TIMEOUT_MS });
     return res.data?.data || res.data;
   },
 
@@ -63,7 +64,7 @@ export const authService = {
       dateOfBirth: data.dateOfBirth,
       gender: data.gender || 'MALE',
     };
-    const res = await api.post('/auth/register', payload);
+    const res = await api.post('/auth/register', payload, { timeout: AUTH_FLOW_TIMEOUT_MS });
     return res.data;
   },
 

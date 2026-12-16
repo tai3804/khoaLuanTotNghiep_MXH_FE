@@ -1,4 +1,4 @@
-import React, { useRef, useEffect, useLayoutEffect, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Mic,
   MicOff,
@@ -13,49 +13,12 @@ import {
   Shrink,
 } from 'lucide-react';
 import { useCall } from '../../context/CallContext';
+import type { CallParticipantView } from '../../context/CallContext';
+import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { UserAvatar } from '../common/UserAvatar';
-
-const CallTile: React.FC<{ stream: MediaStream; name: string; muted?: boolean; videoOff?: boolean }> = ({ stream, name, muted, videoOff }) => {
-  const videoRef = useRef<HTMLVideoElement>(null);
-  useEffect(() => {
-    if (videoRef.current) {
-      videoRef.current.srcObject = stream;
-      videoRef.current.play().catch(() => {});
-    }
-  }, [stream]);
-  const hasVideo = stream.getVideoTracks().some((track) => track.enabled && track.readyState === 'live');
-  return (
-    <div className="relative min-h-0 rounded-2xl overflow-hidden bg-[#151515] border border-white/10 flex items-center justify-center">
-      {hasVideo && !videoOff ? <video ref={videoRef} autoPlay playsInline muted={muted} onLoadedMetadata={(event) => event.currentTarget.play().catch(() => {})} className="w-full h-full object-cover" /> : (
-        <div className="flex flex-col items-center gap-2"><UserAvatar src="" alt={name} size="xl" /><span className="text-sm font-bold text-white">{name}</span></div>
-      )}
-      <span className="absolute bottom-2 left-2 rounded-md bg-black/60 px-2 py-1 text-xs font-semibold text-white backdrop-blur">{name}</span>
-    </div>
-  );
-};
-
-// Ô camera của mình kéo thả được; thả ra thì hít vào góc gần nhất. Mép trên chừa chỗ cho thanh tên/nút phía trên.
-type PipCorner = 'tl' | 'tr' | 'bl' | 'br';
-const PIP_CORNER_CLASS: Record<PipCorner, string> = {
-  tl: 'top-20 left-3 md:top-24 md:left-6',
-  tr: 'top-20 right-3 md:top-24 md:right-6',
-  bl: 'bottom-4 left-3 md:bottom-6 md:left-6',
-  br: 'bottom-4 right-3 md:bottom-6 md:right-6',
-};
-
-interface PipDragState {
-  pointerId: number;
-  startX: number;
-  startY: number;
-  startLeft: number;
-  startTop: number;
-  anchorLeft: number;
-  anchorTop: number;
-  width: number;
-  height: number;
-  bounds: { left: number; top: number; right: number; bottom: number };
-}
+import { useSnapDrag } from './useSnapDrag';
+import type { SnapCorner } from './useSnapDrag';
 
 // Gắn luồng vào phần tử <video>/<audio> ngay khi phần tử xuất hiện (dùng làm callback ref).
 // Thu nhỏ <-> phóng to, hay người kia bật/tắt camera, đều tạo phần tử mới mà `remoteStream` không đổi,
@@ -66,24 +29,98 @@ const attachStream = (el: HTMLMediaElement | null, stream: MediaStream | null | 
   if (el.paused) el.play().catch(() => {});
 };
 
-const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), Math.max(min, max));
-
-// Đưa ô về đúng vị trí neo CSS của góc hiện tại, nhưng chạy mượt từ vị trí (fromLeft, fromTop) đang thấy trên màn hình.
-const settlePip = (el: HTMLElement, fromLeft: number, fromTop: number) => {
-  el.style.transition = 'none';
-  el.style.transform = 'none';
-  const anchor = el.getBoundingClientRect();
-  el.style.transform = `translate3d(${fromLeft - anchor.left}px, ${fromTop - anchor.top}px, 0)`;
-  void el.offsetWidth; // chốt vị trí xuất phát trước khi bật transition
-  el.style.transition = 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)';
-  el.style.transform = 'translate3d(0, 0, 0)';
-};
+// Có hình thật sự để hiển thị: track còn sống, đang bật, và (với luồng từ xa) đã có dữ liệu chảy về.
+// Track từ xa mới tạo ở trạng thái `muted` cho tới khi gói hình đầu tiên tới, nên chưa có hình thì hiện avatar thay vì khung đen.
+const hasLiveVideo = (stream: MediaStream | null | undefined, remote: boolean): boolean =>
+  !!stream && stream.getVideoTracks().some((track) => track.enabled && track.readyState === 'live' && (!remote || !track.muted));
 
 const formatDuration = (seconds: number): string => {
   const mins = Math.floor(seconds / 60);
   const secs = seconds % 60;
   return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
 };
+
+const STATUS_LABEL: Record<CallParticipantView['status'], string> = {
+  ringing: 'Đang đổ chuông...',
+  connecting: 'Đang kết nối...',
+  connected: '',
+};
+
+interface CallTileProps {
+  stream: MediaStream | null;
+  name: string;
+  avatar?: string;
+  status?: CallParticipantView['status'];
+  videoOff?: boolean;
+  audioMuted?: boolean;
+  isSelf?: boolean;
+  compact?: boolean;
+}
+
+// Một ô người tham gia: hình nếu có, không thì avatar + tên (+ trạng thái "đang đổ chuông/đang kết nối")
+const CallTile: React.FC<CallTileProps> = ({ stream, name, avatar, status = 'connected', videoOff, audioMuted, isSelf, compact }) => {
+  const showVideo = status === 'connected' && !videoOff && hasLiveVideo(stream, !isSelf);
+  const statusLabel = STATUS_LABEL[status];
+  return (
+    <div className="relative min-h-0 min-w-0 rounded-2xl overflow-hidden bg-[#151515] border border-white/10 flex items-center justify-center">
+      {showVideo ? (
+        <video
+          ref={(el) => attachStream(el, stream)}
+          autoPlay
+          playsInline
+          muted={isSelf}
+          onLoadedMetadata={(event) => event.currentTarget.play().catch(() => {})}
+          className={`w-full h-full object-cover ${isSelf ? 'scale-x-[-1]' : ''}`}
+        />
+      ) : (
+        <div className="flex flex-col items-center gap-1.5 px-2 text-center">
+          <div className={status !== 'connected' ? 'opacity-70' : ''}>
+            <UserAvatar src={avatar} alt={name} size={compact ? 'md' : 'xl'} />
+          </div>
+          {!compact && <span className="max-w-full truncate text-sm font-bold text-white">{name}</span>}
+          {statusLabel && (
+            <span className={`flex items-center gap-1.5 text-white/70 ${compact ? 'text-[10px]' : 'text-xs'}`}>
+              <span className="h-1.5 w-1.5 rounded-full bg-amber-400 animate-pulse motion-reduce:animate-none" aria-hidden="true" />
+              {statusLabel}
+            </span>
+          )}
+        </div>
+      )}
+      {!compact && (
+        <span className="absolute bottom-2 left-2 max-w-[75%] truncate rounded-md bg-black/60 px-2 py-1 text-xs font-semibold text-white backdrop-blur">
+          {name}
+        </span>
+      )}
+      {audioMuted && status === 'connected' && (
+        <span
+          className="absolute bottom-2 right-2 flex h-6 w-6 items-center justify-center rounded-full bg-red-500/80 text-white"
+          role="img"
+          aria-label={`${name} đã tắt mic`}
+        >
+          <MicOff className="h-3.5 w-3.5" aria-hidden="true" />
+        </span>
+      )}
+    </div>
+  );
+};
+
+// Ô camera của mình (cuộc gọi 1-1) kéo thả được; thả ra thì hít vào góc gần nhất. Mép trên chừa chỗ cho thanh tên/nút phía trên.
+const PIP_CORNER_CLASS: Record<SnapCorner, string> = {
+  tl: 'top-20 left-3 md:top-24 md:left-6',
+  tr: 'top-20 right-3 md:top-24 md:right-6',
+  bl: 'bottom-4 left-3 md:bottom-6 md:left-6',
+  br: 'bottom-4 right-3 md:bottom-6 md:right-6',
+};
+
+// Cửa sổ thu nhỏ trôi nổi: kéo thả khắp màn hình, thả ra hít vào góc gần nhất. Góc dưới chừa chỗ cho thanh điều hướng trên điện thoại.
+const MINI_CORNER_CLASS: Record<SnapCorner, string> = {
+  tl: 'top-16 left-3 md:top-20 md:left-6',
+  tr: 'top-16 right-3 md:top-20 md:right-6',
+  bl: 'bottom-[calc(4.5rem+env(safe-area-inset-bottom))] left-3 md:bottom-6 md:left-6',
+  br: 'bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-3 md:bottom-6 md:right-6',
+};
+
+const MINI_MAX_TILES = 4;
 
 export const ActiveCallModal: React.FC = () => {
   const {
@@ -94,7 +131,8 @@ export const ActiveCallModal: React.FC = () => {
     localStream,
     remoteStream,
     remoteVideoMuted,
-    remoteParticipants,
+    callParticipants,
+    participantCount,
     isAudioMuted,
     isVideoMuted,
     isScreenSharing,
@@ -107,6 +145,7 @@ export const ActiveCallModal: React.FC = () => {
     setIsMinimized,
   } = useCall();
 
+  const { user } = useAuth();
   const { language } = useLanguage();
   const isEn = language === 'en';
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -114,97 +153,27 @@ export const ActiveCallModal: React.FC = () => {
   // nên mặc định lấp đầy khung; người dùng bấm nút ở thanh trên để về "vừa khung" (cần khi người kia chia sẻ màn hình).
   const [fillOnPhone, setFillOnPhone] = useState(true);
   const containerRef = useRef<HTMLDivElement>(null);
-
-  const [pipCorner, setPipCorner] = useState<PipCorner>('tr');
   const canvasRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLDivElement>(null);
-  const pipRef = useRef<HTMLDivElement>(null);
-  const pipDrag = useRef<PipDragState | null>(null);
-  const pipFlip = useRef<{ left: number; top: number } | null>(null);
 
-  // Đổi góc: React đã áp class neo mới, ở đây chỉ làm mượt đoạn trượt từ chỗ vừa thả sang góc mới.
-  useLayoutEffect(() => {
-    const el = pipRef.current;
-    const from = pipFlip.current;
-    if (el && from) settlePip(el, from.left, from.top);
-    pipFlip.current = null;
-  }, [pipCorner]);
+  // Ô camera của mình trong khung gọi lớn: chỉ kéo trong vùng hình, dưới thanh tên/nút
+  const pip = useSnapDrag<HTMLDivElement>({
+    initialCorner: 'tr',
+    getBounds: () => {
+      const canvas = canvasRef.current?.getBoundingClientRect();
+      const headerBottom = headerRef.current?.getBoundingClientRect().bottom ?? canvas?.top ?? 0;
+      if (!canvas) return { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
+      return { left: canvas.left, top: Math.max(canvas.top, headerBottom), right: canvas.right, bottom: canvas.bottom };
+    },
+  });
 
-  const handlePipPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
-    const el = pipRef.current;
-    const canvas = canvasRef.current;
-    if (!el || !canvas || (event.pointerType === 'mouse' && event.button !== 0)) return;
-    const visual = el.getBoundingClientRect(); // có thể đang giữa chừng một đoạn trượt
-    el.style.transition = 'none';
-    el.style.transform = 'none';
-    const anchor = el.getBoundingClientRect();
-    el.style.transform = `translate3d(${visual.left - anchor.left}px, ${visual.top - anchor.top}px, 0)`;
-    const bounds = canvas.getBoundingClientRect();
-    const headerBottom = headerRef.current?.getBoundingClientRect().bottom ?? bounds.top;
-    pipDrag.current = {
-      pointerId: event.pointerId,
-      startX: event.clientX,
-      startY: event.clientY,
-      startLeft: visual.left,
-      startTop: visual.top,
-      anchorLeft: anchor.left,
-      anchorTop: anchor.top,
-      width: visual.width,
-      height: visual.height,
-      bounds: { left: bounds.left, top: Math.max(bounds.top, headerBottom), right: bounds.right, bottom: bounds.bottom },
-    };
-    el.setPointerCapture(event.pointerId);
-  };
-
-  const handlePipPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
-    const el = pipRef.current;
-    const drag = pipDrag.current;
-    if (!el || !drag || event.pointerId !== drag.pointerId) return;
-    const left = clamp(drag.startLeft + event.clientX - drag.startX, drag.bounds.left, drag.bounds.right - drag.width);
-    const top = clamp(drag.startTop + event.clientY - drag.startY, drag.bounds.top, drag.bounds.bottom - drag.height);
-    el.style.transform = `translate3d(${left - drag.anchorLeft}px, ${top - drag.anchorTop}px, 0)`;
-  };
-
-  const handlePipPointerEnd = (event: React.PointerEvent<HTMLDivElement>) => {
-    const el = pipRef.current;
-    const drag = pipDrag.current;
-    if (!el || !drag || event.pointerId !== drag.pointerId) return;
-    pipDrag.current = null;
-    if (el.hasPointerCapture(event.pointerId)) el.releasePointerCapture(event.pointerId);
-    const rect = el.getBoundingClientRect();
-    const centerX = rect.left + rect.width / 2;
-    const centerY = rect.top + rect.height / 2;
-    const midX = (drag.bounds.left + drag.bounds.right) / 2;
-    const midY = (drag.bounds.top + drag.bounds.bottom) / 2;
-    const next = `${centerY < midY ? 't' : 'b'}${centerX < midX ? 'l' : 'r'}` as PipCorner;
-    if (next === pipCorner) {
-      settlePip(el, rect.left, rect.top);
-    } else {
-      pipFlip.current = { left: rect.left, top: rect.top };
-      setPipCorner(next);
-    }
-  };
-
-  // Bàn phím: phím mũi tên chuyển ô camera sang góc kế bên
-  const handlePipKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    const el = pipRef.current;
-    if (!el) return;
-    const vertical = pipCorner[0];
-    const horizontal = pipCorner[1];
-    let next: PipCorner;
-    switch (event.key) {
-      case 'ArrowUp': next = `t${horizontal}` as PipCorner; break;
-      case 'ArrowDown': next = `b${horizontal}` as PipCorner; break;
-      case 'ArrowLeft': next = `${vertical}l` as PipCorner; break;
-      case 'ArrowRight': next = `${vertical}r` as PipCorner; break;
-      default: return;
-    }
-    event.preventDefault();
-    if (next === pipCorner) return;
-    const rect = el.getBoundingClientRect();
-    pipFlip.current = { left: rect.left, top: rect.top };
-    setPipCorner(next);
-  };
+  // Cửa sổ thu nhỏ: kéo khắp màn hình, chạm nhẹ để phóng to lại
+  const mini = useSnapDrag<HTMLDivElement>({
+    initialCorner: 'br',
+    getBounds: () => ({ left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight }),
+    ignoreSelector: 'button',
+    onTap: () => setIsMinimized(false),
+  });
 
   // Toggle browser native fullscreen
   const handleToggleFullscreen = () => {
@@ -222,83 +191,145 @@ export const ActiveCallModal: React.FC = () => {
   }
 
   const isVideo = mediaType === 'VIDEO';
-  const hasRemoteVideo = remoteStream && remoteStream.getVideoTracks().some((t) => t.enabled && t.readyState === 'live');
   const isGroupCall = callSession?.channelType === 'GROUP';
-  const participantTiles = Object.values(remoteParticipants);
-  const tileCount = participantTiles.length + 1;
-  const gridClass = tileCount <= 2 ? 'grid-cols-1 md:grid-cols-2' : tileCount <= 4 ? 'grid-cols-2' : 'grid-cols-2 md:grid-cols-3';
+  // Hiện hình người kia bất kể loại cuộc gọi: cuộc gọi thoại mà ai đó bật camera giữa chừng cũng phải thấy hình
+  const hasRemoteVideo = hasLiveVideo(remoteStream, true) && !remoteVideoMuted;
+  const canShareScreen = typeof navigator !== 'undefined' && !!navigator.mediaDevices?.getDisplayMedia;
+  const showLocalPip = !isGroupCall && (isVideo || !isVideoMuted);
+  const ringingCount = callParticipants.filter((participant) => participant.status === 'ringing').length;
+
+  const selfAvatar = user?.avatar || '';
+  const selfTile = { id: 'self', stream: localStream, name: 'Bạn', avatar: selfAvatar };
+  const groupTiles = isGroupCall ? [selfTile, ...callParticipants] : [];
+  const tileCount = groupTiles.length;
+  const gridClass =
+    tileCount <= 1 ? 'grid-cols-1' : tileCount === 2 ? 'grid-cols-1 md:grid-cols-2' : tileCount <= 4 ? 'grid-cols-2' : 'grid-cols-2 md:grid-cols-3';
+
+  const renderTile = (tile: (typeof groupTiles)[number], compact = false) => {
+    if (tile.id === 'self') {
+      return (
+        <CallTile
+          key="self"
+          stream={localStream}
+          name="Bạn"
+          avatar={selfAvatar}
+          isSelf
+          videoOff={isVideoMuted}
+          audioMuted={isAudioMuted}
+          compact={compact}
+        />
+      );
+    }
+    const participant = tile as CallParticipantView;
+    return (
+      <CallTile
+        key={participant.id}
+        stream={participant.stream}
+        name={participant.name}
+        avatar={participant.avatar}
+        status={participant.status}
+        videoOff={participant.videoMuted}
+        audioMuted={participant.audioMuted}
+        compact={compact}
+      />
+    );
+  };
+
+  const cameraOffIsAlarming = isVideoMuted && isVideo; // cuộc gọi thoại: camera tắt là bình thường, không tô đỏ
 
   // 1. Minimized Floating PiP Mode (Allows navigating the social network while in call)
   if (isMinimized) {
+    const miniTiles = groupTiles.slice(0, MINI_MAX_TILES);
+    const hiddenTiles = groupTiles.length - miniTiles.length;
     return (
-      <div className="fixed bottom-6 right-6 z-[100] w-72 bg-gray-900/95 border border-gray-700/60 rounded-2xl shadow-2xl overflow-hidden backdrop-blur-xl animate-fade-in text-white transition-all duration-200">
+      <div
+        ref={mini.ref}
+        role="group"
+        tabIndex={0}
+        aria-label={`Cuộc gọi đang thu nhỏ${isGroupCall ? `, ${participantCount} người tham gia` : ''}. Chạm để mở rộng, kéo để di chuyển hoặc dùng phím mũi tên.`}
+        {...mini.handlers}
+        className={`fixed ${MINI_CORNER_CLASS[mini.corner]} z-[100] w-[min(18rem,calc(100vw-1.5rem))] bg-gray-900/95 border border-gray-700/60 rounded-2xl shadow-2xl overflow-hidden backdrop-blur-xl animate-fade-in motion-reduce:animate-none text-white select-none touch-none outline-none focus-visible:ring-2 focus-visible:ring-blue-400`}
+      >
         {/* Âm thanh cuộc gọi phải sống cả khi thu nhỏ; <video> bên dưới tắt tiếng để không bị tiếng đôi */}
         <audio ref={(el) => attachStream(el, remoteStream)} autoPlay playsInline className="hidden" />
-        <div className="relative aspect-video bg-black flex items-center justify-center overflow-hidden">
+        {/* Vùng hình: kéo để di chuyển, chạm nhẹ để phóng to */}
+        <div className="relative aspect-video bg-black flex items-center justify-center overflow-hidden touch-none cursor-grab active:cursor-grabbing">
           {isGroupCall ? (
-            <div className={`grid ${gridClass} gap-2 w-full h-full p-3 md:p-5`}>
-              <CallTile stream={localStream || new MediaStream()} name="Bạn" muted />
-              {participantTiles.map((participant) => (
-                <CallTile key={participant.id} stream={participant.stream} name={participant.name} videoOff={participant.videoMuted} />
-              ))}
+            <div className="grid grid-cols-2 auto-rows-fr gap-1 w-full h-full p-1 pointer-events-none">
+              {miniTiles.map((tile) => renderTile(tile, true))}
             </div>
-          ) : isVideo && hasRemoteVideo && !remoteVideoMuted ? (
+          ) : hasRemoteVideo ? (
             <video
               ref={(el) => attachStream(el, remoteStream)}
               autoPlay
               playsInline
               muted
               onLoadedMetadata={(event) => event.currentTarget.play().catch(() => {})}
-              className="w-full h-full object-cover"
+              className="w-full h-full object-cover pointer-events-none"
             />
           ) : (
-            <div className="flex flex-col items-center">
+            <div className="flex flex-col items-center pointer-events-none">
               <UserAvatar src={remoteUser?.avatar} alt={remoteUser?.name || 'User'} size="md" />
               <span className="text-xs font-semibold mt-1 truncate max-w-[150px]">{remoteUser?.name}</span>
             </div>
           )}
 
           {/* Top overlay in PiP */}
-          <div className="absolute top-2 left-2 right-2 flex items-center justify-between text-[11px] bg-black/40 px-2 py-1 rounded-full backdrop-blur-md">
+          <div className="pointer-events-none absolute top-2 left-2 flex items-center gap-1.5 text-[11px] bg-black/50 px-2 py-1 rounded-full backdrop-blur-md">
             <span className="text-green-400 font-mono font-medium">
               {callState === 'connected' ? formatDuration(callDuration) : 'Đang kết nối...'}
             </span>
-            <button
-              onClick={() => setIsMinimized(false)}
-              className="hover:text-blue-400 transition cursor-pointer p-0.5"
-              title="Mở rộng"
-            >
-              <Maximize2 className="w-3.5 h-3.5" />
-            </button>
+            {isGroupCall && (
+              <span className="text-white/80">
+                · {participantCount} người{hiddenTiles > 0 ? ` (+${hiddenTiles})` : ''}
+              </span>
+            )}
           </div>
+          <button
+            type="button"
+            onClick={() => setIsMinimized(false)}
+            className="absolute top-1 right-1 flex h-11 w-11 md:h-8 md:w-8 items-center justify-center rounded-full bg-black/50 text-white hover:bg-black/70 hover:text-blue-400 transition cursor-pointer backdrop-blur-md"
+            title="Mở rộng"
+            aria-label="Mở rộng cuộc gọi"
+          >
+            <Maximize2 className="w-4 h-4 md:w-3.5 md:h-3.5" aria-hidden="true" />
+          </button>
         </div>
 
         {/* Bottom control bar in PiP */}
         <div className="flex items-center justify-around px-3 py-2 bg-gray-800/80">
           <button
+            type="button"
             onClick={toggleAudio}
-            className={`p-2 rounded-full transition cursor-pointer ${
+            className={`flex h-11 w-11 md:h-9 md:w-9 items-center justify-center rounded-full transition cursor-pointer ${
               isAudioMuted ? 'bg-red-500/20 text-red-400' : 'bg-gray-700/60 text-white hover:bg-gray-600'
             }`}
+            title={isAudioMuted ? 'Bật Mic' : 'Tắt Mic'}
+            aria-label={isAudioMuted ? 'Bật mic' : 'Tắt mic'}
+            aria-pressed={isAudioMuted}
           >
-            {isAudioMuted ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
+            {isAudioMuted ? <MicOff className="w-4 h-4" aria-hidden="true" /> : <Mic className="w-4 h-4" aria-hidden="true" />}
           </button>
-          {isVideo && !isGroupCall && (
-            <button
-              onClick={toggleVideo}
-              className={`p-2 rounded-full transition cursor-pointer ${
-                isVideoMuted ? 'bg-red-500/20 text-red-400' : 'bg-gray-700/60 text-white hover:bg-gray-600'
-              }`}
-            >
-              {isVideoMuted ? <VideoOff className="w-3.5 h-3.5" /> : <Video className="w-3.5 h-3.5" />}
-            </button>
-          )}
           <button
-            onClick={endCall}
-            className="p-2 rounded-full bg-red-500 hover:bg-red-600 text-white transition cursor-pointer"
-            title={callSession?.channelType === 'GROUP' ? 'Rời cuộc gọi nhóm' : 'Kết thúc'}
+            type="button"
+            onClick={toggleVideo}
+            className={`flex h-11 w-11 md:h-9 md:w-9 items-center justify-center rounded-full transition cursor-pointer ${
+              cameraOffIsAlarming ? 'bg-red-500/20 text-red-400' : 'bg-gray-700/60 text-white hover:bg-gray-600'
+            }`}
+            title={isVideoMuted ? 'Bật Camera' : 'Tắt Camera'}
+            aria-label={isVideoMuted ? 'Bật camera' : 'Tắt camera'}
+            aria-pressed={isVideoMuted}
           >
-            <PhoneOff className="w-3.5 h-3.5" />
+            {isVideoMuted ? <VideoOff className="w-4 h-4" aria-hidden="true" /> : <Video className="w-4 h-4" aria-hidden="true" />}
+          </button>
+          <button
+            type="button"
+            onClick={endCall}
+            className="flex h-11 w-11 md:h-9 md:w-9 items-center justify-center rounded-full bg-red-500 hover:bg-red-600 text-white transition cursor-pointer"
+            title={isGroupCall ? 'Rời cuộc gọi nhóm' : 'Kết thúc'}
+            aria-label={isGroupCall ? 'Rời cuộc gọi nhóm' : 'Kết thúc cuộc gọi'}
+          >
+            <PhoneOff className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -307,7 +338,7 @@ export const ActiveCallModal: React.FC = () => {
 
   // 2. Full Active Call Window
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-md md:p-6 animate-fade-in">
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-md md:p-6 animate-fade-in motion-reduce:animate-none">
       <audio ref={(el) => attachStream(el, remoteStream)} autoPlay playsInline className="hidden" />
       <div
         ref={containerRef}
@@ -315,10 +346,10 @@ export const ActiveCallModal: React.FC = () => {
       >
         {/* Top Header Bar */}
         <div ref={headerRef} className="absolute top-0 left-0 right-0 z-20 flex items-center justify-between p-4 md:p-6 bg-gradient-to-b from-black/80 via-black/30 to-transparent">
-          <div className="flex items-center space-x-3">
+          <div className="flex items-center space-x-3 min-w-0">
             <UserAvatar src={remoteUser?.avatar} alt={remoteUser?.name || 'User'} size="sm" />
-            <div>
-              <h4 className="text-white font-bold text-sm md:text-base leading-tight">
+            <div className="min-w-0">
+              <h4 className="text-white font-bold text-sm md:text-base leading-tight truncate">
                 {remoteUser?.name}
               </h4>
               <p className="text-xs font-mono text-gray-300">
@@ -327,52 +358,58 @@ export const ActiveCallModal: React.FC = () => {
                   <span className="text-green-400 font-semibold">{formatDuration(callDuration)}</span>
                 )}
                 {callState === 'ended' && <span className="text-red-400">Cuộc gọi kết thúc</span>}
-                {callSession?.channelType === 'GROUP' && callState !== 'ended' && ' · Cuộc gọi nhóm'}
+                {isGroupCall && callState !== 'ended' && (
+                  <span aria-live="polite">
+                    {` · ${participantCount} người tham gia`}
+                    {ringingCount > 0 && ` · ${ringingCount} đang đổ chuông`}
+                  </span>
+                )}
               </p>
             </div>
           </div>
 
           <div className="flex items-center space-x-2 text-white/80">
             <button
+              type="button"
               onClick={() => setIsMinimized(true)}
-              className="p-3 md:p-2.5 rounded-full bg-white/10 hover:bg-white/20 transition cursor-pointer backdrop-blur-md"
+              className="flex h-11 w-11 md:h-10 md:w-10 items-center justify-center rounded-full bg-white/10 hover:bg-white/20 transition cursor-pointer backdrop-blur-md"
               title="Thu nhỏ thành cửa sổ nổi"
               aria-label="Thu nhỏ thành cửa sổ nổi"
             >
-              <Minus className="w-4 h-4" />
+              <Minus className="w-4 h-4" aria-hidden="true" />
             </button>
             {/* Chỉ trên điện thoại: đổi giữa lấp đầy khung (có thể cắt hai bên) và vừa khung (thấy đủ hình) */}
-            {isVideo && !isGroupCall && (
+            {!isGroupCall && hasRemoteVideo && (
               <button
+                type="button"
                 onClick={() => setFillOnPhone((v) => !v)}
-                className="md:hidden p-3 rounded-full bg-white/10 hover:bg-white/20 transition cursor-pointer backdrop-blur-md"
+                className="md:hidden flex h-11 w-11 items-center justify-center rounded-full bg-white/10 hover:bg-white/20 transition cursor-pointer backdrop-blur-md"
                 title={fillOnPhone ? 'Hiện đủ hình' : 'Lấp đầy màn hình'}
                 aria-label={fillOnPhone ? 'Hiện đủ hình' : 'Lấp đầy màn hình'}
                 aria-pressed={fillOnPhone}
               >
-                {fillOnPhone ? <Shrink className="w-4 h-4" /> : <Expand className="w-4 h-4" />}
+                {fillOnPhone ? <Shrink className="w-4 h-4" aria-hidden="true" /> : <Expand className="w-4 h-4" aria-hidden="true" />}
               </button>
             )}
             <button
+              type="button"
               onClick={handleToggleFullscreen}
-              className="max-md:hidden p-2.5 rounded-full bg-white/10 hover:bg-white/20 transition cursor-pointer backdrop-blur-md"
+              className="max-md:hidden flex h-10 w-10 items-center justify-center rounded-full bg-white/10 hover:bg-white/20 transition cursor-pointer backdrop-blur-md"
               title={isFullscreen ? 'Thu nhỏ' : 'Toàn màn hình'}
+              aria-label={isFullscreen ? 'Thoát toàn màn hình' : 'Toàn màn hình'}
             >
-              {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+              {isFullscreen ? <Minimize2 className="w-4 h-4" aria-hidden="true" /> : <Maximize2 className="w-4 h-4" aria-hidden="true" />}
             </button>
           </div>
         </div>
 
         {/* Main Video / Audio Canvas */}
-        <div ref={canvasRef} className="relative flex-1 bg-black flex items-center justify-center overflow-hidden">
+        <div ref={canvasRef} className="relative flex-1 min-h-0 bg-black flex items-center justify-center overflow-hidden">
           {isGroupCall ? (
-            <div className={`grid ${gridClass} gap-2 w-full h-full p-3 md:p-5`}>
-              <CallTile stream={localStream || new MediaStream()} name="Bạn" muted />
-              {participantTiles.map((participant) => (
-                <CallTile key={participant.id} stream={participant.stream} name={participant.name} videoOff={participant.videoMuted} />
-              ))}
+            <div className={`grid ${gridClass} auto-rows-fr gap-2 w-full h-full p-3 pt-[4.5rem] md:p-5 md:pt-24 [@media(max-height:500px)]:p-2 [@media(max-height:500px)]:pt-[4.25rem]`}>
+              {groupTiles.map((tile) => renderTile(tile))}
             </div>
-          ) : isVideo && hasRemoteVideo && !remoteVideoMuted ? (
+          ) : hasRemoteVideo ? (
             <video
               ref={(el) => attachStream(el, remoteStream)}
               autoPlay
@@ -386,7 +423,7 @@ export const ActiveCallModal: React.FC = () => {
             <div className="flex flex-col items-center justify-center text-center p-6 select-none">
               <div className="relative mb-6">
                 {callState === 'connected' && (
-                  <div className="absolute -inset-4 rounded-full border-2 border-blue-500/30 animate-pulse" />
+                  <div className="absolute -inset-4 rounded-full border-2 border-blue-500/30 animate-pulse motion-reduce:animate-none" />
                 )}
                 <UserAvatar
                   src={remoteUser?.avatar}
@@ -407,18 +444,14 @@ export const ActiveCallModal: React.FC = () => {
           )}
 
           {/* Local Camera Preview (Picture-in-Picture): kéo thả, thả ra hít vào góc gần nhất */}
-          {isVideo && !isGroupCall && (
+          {showLocalPip && (
             <div
-              ref={pipRef}
+              ref={pip.ref}
               role="group"
               tabIndex={0}
               aria-label="Khung camera của bạn. Kéo để di chuyển hoặc dùng phím mũi tên."
-              onPointerDown={handlePipPointerDown}
-              onPointerMove={handlePipPointerMove}
-              onPointerUp={handlePipPointerEnd}
-              onPointerCancel={handlePipPointerEnd}
-              onKeyDown={handlePipKeyDown}
-              className={`absolute ${PIP_CORNER_CLASS[pipCorner]} w-36 aspect-[3/4] md:w-44 md:aspect-video rounded-2xl overflow-hidden shadow-2xl border-2 border-white/20 bg-gray-900 z-20 backdrop-blur-md touch-none select-none cursor-grab active:cursor-grabbing outline-none focus-visible:ring-2 focus-visible:ring-blue-400`}
+              {...pip.handlers}
+              className={`absolute ${PIP_CORNER_CLASS[pip.corner]} w-36 aspect-[3/4] md:w-44 md:aspect-video rounded-2xl overflow-hidden shadow-2xl border-2 border-white/20 bg-gray-900 z-20 backdrop-blur-md touch-none select-none cursor-grab active:cursor-grabbing outline-none focus-visible:ring-2 focus-visible:ring-blue-400`}
             >
               {!isVideoMuted && localStream ? (
                 <video
@@ -431,7 +464,7 @@ export const ActiveCallModal: React.FC = () => {
                 />
               ) : (
                 <div className="w-full h-full flex items-center justify-center bg-gray-800 text-gray-400 text-xs font-semibold">
-                  <VideoOff className="w-5 h-5 mr-1" />
+                  <VideoOff className="w-5 h-5 mr-1" aria-hidden="true" />
                   <span>Cam tắt</span>
                 </div>
               )}
@@ -448,6 +481,7 @@ export const ActiveCallModal: React.FC = () => {
         <div className="relative z-20 p-4 md:p-6 bg-gradient-to-t from-black/90 via-black/50 to-transparent flex items-center justify-center space-x-3 md:space-x-5">
           {/* Mute Mic Toggle */}
           <button
+            type="button"
             onClick={toggleAudio}
             className={`p-4 rounded-full transition duration-200 cursor-pointer shadow-lg ${
               isAudioMuted
@@ -455,45 +489,55 @@ export const ActiveCallModal: React.FC = () => {
                 : 'bg-white/15 text-white hover:bg-white/25 backdrop-blur-md'
             }`}
             title={isAudioMuted ? 'Bật Mic' : 'Tắt Mic'}
+            aria-label={isAudioMuted ? 'Bật mic' : 'Tắt mic'}
+            aria-pressed={isAudioMuted}
           >
-            {isAudioMuted ? <MicOff className="w-6 h-6" /> : <Mic className="w-6 h-6" />}
+            {isAudioMuted ? <MicOff className="w-6 h-6" aria-hidden="true" /> : <Mic className="w-6 h-6" aria-hidden="true" />}
           </button>
 
-          {/* Video Toggle (Only for Video call) */}
-          {isVideo && (
+          {/* Camera toggle: luôn có, kể cả cuộc gọi thoại/nhóm (bật camera giữa cuộc gọi) */}
+          <button
+            type="button"
+            onClick={toggleVideo}
+            className={`p-4 rounded-full transition duration-200 cursor-pointer shadow-lg ${
+              cameraOffIsAlarming
+                ? 'bg-red-500/30 text-red-400 border border-red-500/50 hover:bg-red-500/40'
+                : 'bg-white/15 text-white hover:bg-white/25 backdrop-blur-md'
+            }`}
+            title={isVideoMuted ? 'Bật Camera' : 'Tắt Camera'}
+            aria-label={isVideoMuted ? 'Bật camera' : 'Tắt camera'}
+            aria-pressed={isVideoMuted}
+          >
+            {isVideoMuted ? <VideoOff className="w-6 h-6" aria-hidden="true" /> : <Video className="w-6 h-6" aria-hidden="true" />}
+          </button>
+
+          {/* Screen Sharing Toggle: ẩn trên thiết bị không hỗ trợ (điện thoại) */}
+          {canShareScreen && (
             <button
-              onClick={toggleVideo}
+              type="button"
+              onClick={toggleScreenShare}
               className={`p-4 rounded-full transition duration-200 cursor-pointer shadow-lg ${
-                isVideoMuted
-                  ? 'bg-red-500/30 text-red-400 border border-red-500/50 hover:bg-red-500/40'
+                isScreenSharing
+                  ? 'bg-blue-600 text-white shadow-blue-500/50'
                   : 'bg-white/15 text-white hover:bg-white/25 backdrop-blur-md'
               }`}
-              title={isVideoMuted ? 'Bật Camera' : 'Tắt Camera'}
+              title={isScreenSharing ? 'Dừng chia sẻ màn hình' : 'Chia sẻ màn hình'}
+              aria-label={isScreenSharing ? 'Dừng chia sẻ màn hình' : 'Chia sẻ màn hình'}
+              aria-pressed={isScreenSharing}
             >
-              {isVideoMuted ? <VideoOff className="w-6 h-6" /> : <Video className="w-6 h-6" />}
+              <Monitor className="w-6 h-6" aria-hidden="true" />
             </button>
           )}
 
-          {/* Screen Sharing Toggle */}
-          <button
-            onClick={toggleScreenShare}
-            className={`p-4 rounded-full transition duration-200 cursor-pointer shadow-lg ${
-              isScreenSharing
-                ? 'bg-blue-600 text-white shadow-blue-500/50'
-                : 'bg-white/15 text-white hover:bg-white/25 backdrop-blur-md'
-            }`}
-            title={isScreenSharing ? 'Dừng chia sẻ màn hình' : 'Chia sẻ màn hình'}
-          >
-            <Monitor className="w-6 h-6" />
-          </button>
-
           {/* End Call Button */}
           <button
+            type="button"
             onClick={endCall}
-            className="p-4 rounded-full bg-red-600 hover:bg-red-700 active:scale-95 text-white transition duration-200 cursor-pointer shadow-xl shadow-red-600/40"
-            title={callSession?.channelType === 'GROUP' ? 'Rời cuộc gọi nhóm' : 'Kết thúc cuộc gọi'}
+            className="p-4 rounded-full bg-red-600 hover:bg-red-700 active:scale-95 motion-reduce:active:scale-100 text-white transition duration-200 cursor-pointer shadow-xl shadow-red-600/40"
+            title={isGroupCall ? 'Rời cuộc gọi nhóm' : 'Kết thúc cuộc gọi'}
+            aria-label={isGroupCall ? 'Rời cuộc gọi nhóm' : 'Kết thúc cuộc gọi'}
           >
-            <PhoneOff className="w-6 h-6" />
+            <PhoneOff className="w-6 h-6" aria-hidden="true" />
           </button>
         </div>
       </div>
