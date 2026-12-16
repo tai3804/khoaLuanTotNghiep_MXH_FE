@@ -3,6 +3,8 @@ import { Image, Paperclip, Send, Sparkles, Tag, Users, X, CalendarClock } from '
 import { UserAvatar } from '../../common/UserAvatar';
 import { CreatePostPrivacySelector } from './CreatePostPrivacySelector';
 import { CreatePostMediaPreview } from './CreatePostMediaPreview';
+import { MAX_POST_MEDIA } from './useCreatePost';
+import type { PendingPostMedia } from './useCreatePost';
 import { CreatePostAiAssistant } from './CreatePostAiAssistant';
 import { TagFriendsModal, TaggedFriend } from './tag-friends';
 import { useMentionSuggestions, MentionDropdown } from '../../common/mention-autocomplete';
@@ -22,8 +24,8 @@ interface CreatePostFormProps {
   setShowImageInput: (show: boolean) => void;
   imageUrl: string;
   setImageUrl: (url: string) => void;
-  filePreview: string | null;
-  selectedFileType?: 'image' | 'video' | null;
+  mediaItems: PendingPostMedia[];
+  onRemoveMedia: (id: string) => void;
   onClearFile: () => void;
   fileInputRef: React.RefObject<HTMLInputElement | null>;
   handleFileChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
@@ -52,8 +54,8 @@ export const CreatePostForm: React.FC<CreatePostFormProps> = ({
   setShowImageInput,
   imageUrl,
   setImageUrl,
-  filePreview,
-  selectedFileType,
+  mediaItems,
+  onRemoveMedia,
   onClearFile,
   fileInputRef,
   handleFileChange,
@@ -203,8 +205,10 @@ export const CreatePostForm: React.FC<CreatePostFormProps> = ({
         setShowImageInput={setShowImageInput}
         imageUrl={imageUrl}
         setImageUrl={setImageUrl}
-        filePreview={filePreview}
-        selectedFileType={selectedFileType}
+        mediaItems={mediaItems}
+        maxMedia={MAX_POST_MEDIA}
+        onRemoveMedia={onRemoveMedia}
+        onAddMore={() => fileInputRef.current?.click()}
         onClearFile={onClearFile}
       />
 
@@ -212,6 +216,7 @@ export const CreatePostForm: React.FC<CreatePostFormProps> = ({
       <input
         ref={fileInputRef}
         type="file"
+        multiple
         accept="image/*,video/mp4,video/webm,video/ogg,video/quicktime,video/*"
         onChange={handleFileChange}
         className="hidden"
@@ -249,7 +254,7 @@ export const CreatePostForm: React.FC<CreatePostFormProps> = ({
             type="button"
             onClick={() => fileInputRef.current?.click()}
             className="flex items-center space-x-1.5 py-1.5 px-2.5 hover:bg-green-50 dark:hover:bg-green-950/30 text-[#45bd62] rounded-lg transition cursor-pointer"
-            title="Tải ảnh hoặc video từ máy"
+            title="Tải ảnh hoặc video từ máy (chọn được nhiều tệp)"
           >
             <Image className="w-5 h-5" />
             <span className="text-xs font-semibold">Ảnh/Video</span>
@@ -349,7 +354,7 @@ export const CreatePostForm: React.FC<CreatePostFormProps> = ({
       {/* Submit Button */}
       <button
         type="submit"
-        disabled={isSubmitting || (!content.trim() && !imageUrl.trim() && !filePreview)}
+        disabled={isSubmitting || (!content.trim() && !imageUrl.trim() && mediaItems.length === 0)}
         className={`w-full ${
           scheduledPublishAt
             ? 'bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800'

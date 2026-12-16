@@ -153,7 +153,8 @@ export const chatService = {
   },
 
   addGroupMembers: async (conversationId: string, memberIds: string[]) => {
-    const res = await api.post(`/chat/conversations/${conversationId}/members`, { memberIds });
+    // Backend (AddGroupMembersRequest) đọc trường `userIdsToAdd`; gửi `memberIds` thì bị 400 "danh sách rỗng" và không thêm được ai
+    const res = await api.post(`/chat/conversations/${conversationId}/members`, { userIdsToAdd: memberIds });
     return res.data?.data || res.data;
   },
 

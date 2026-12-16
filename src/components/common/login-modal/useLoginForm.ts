@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useAuth } from '../../../context/AuthContext';
 import { useLanguage } from '../../../context/LanguageContext';
 import { authService } from '../../../services/api';
+import { getAuthFlowErrorMessage } from '../../../utils/apiError';
 
 export const useLoginForm = () => {
   const { loginModalOpen, closeLoginModal, login, register, verifyMfaLogin } = useAuth();
@@ -113,7 +114,7 @@ export const useLoginForm = () => {
       setSuccessMsg('Mã OTP xác thực đã được gửi tới email của bạn!');
       setRegisterStep(2);
     } catch (err: any) {
-      setError(err.response?.data?.message || err.message || 'Không thể gửi mã OTP. Vui lòng thử lại!');
+      setError(getAuthFlowErrorMessage(err, 'Không thể gửi mã OTP. Vui lòng thử lại!'));
     } finally {
       setLoading(false);
     }
@@ -135,7 +136,7 @@ export const useLoginForm = () => {
       setSuccessMsg('Xác thực Email thành công! Hãy nhập thông tin cá nhân và mật khẩu.');
       setRegisterStep(3);
     } catch (err: any) {
-      setError(err.response?.data?.message || err.message || 'Mã OTP không chính xác hoặc đã hết hạn!');
+      setError(getAuthFlowErrorMessage(err, 'Mã OTP không chính xác hoặc đã hết hạn!'));
     } finally {
       setLoading(false);
     }
@@ -188,7 +189,7 @@ export const useLoginForm = () => {
         setError('Đăng ký thất bại. Vui lòng kiểm tra lại thông tin!');
       }
     } catch (err: any) {
-      setError(err.response?.data?.message || err.message || 'Đăng ký thất bại!');
+      setError(getAuthFlowErrorMessage(err, 'Đăng ký thất bại!'));
     } finally {
       setLoading(false);
     }

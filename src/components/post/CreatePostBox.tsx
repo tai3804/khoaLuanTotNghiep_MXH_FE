@@ -27,8 +27,8 @@ export const CreatePostBox: React.FC<CreatePostBoxProps> = ({ onPostCreated, gro
     setContent,
     imageUrl,
     setImageUrl,
-    filePreview,
-    selectedFileType,
+    mediaItems,
+    handleRemoveMedia,
     taggedFriends,
     setTaggedFriends,
     showTagFriendsModal,
@@ -88,8 +88,8 @@ export const CreatePostBox: React.FC<CreatePostBoxProps> = ({ onPostCreated, gro
               setShowImageInput={setShowImageInput}
               imageUrl={imageUrl}
               setImageUrl={setImageUrl}
-              filePreview={filePreview}
-              selectedFileType={selectedFileType}
+              mediaItems={mediaItems}
+              onRemoveMedia={handleRemoveMedia}
               onClearFile={handleClearFile}
               fileInputRef={fileInputRef}
               handleFileChange={handleFileChange}

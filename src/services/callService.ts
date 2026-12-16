@@ -116,8 +116,9 @@ export const callService = {
   },
 
   // Get current active call session of current user
-  async getActiveCall(): Promise<CallSession | null> {
-    if (activeCallCache && Date.now() - activeCallCache.timestamp < ACTIVE_CALL_TTL_MS) {
+  // `force`: bỏ qua bản nhớ tạm 5 giây (cần khi đang theo dõi ai vừa vào/ra cuộc gọi nhóm, nếu không danh sách trễ tới 5 giây)
+  async getActiveCall(force = false): Promise<CallSession | null> {
+    if (!force && activeCallCache && Date.now() - activeCallCache.timestamp < ACTIVE_CALL_TTL_MS) {
       return activeCallCache.data;
     }
     if (inFlightActiveCall) {
