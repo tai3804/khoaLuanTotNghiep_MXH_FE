@@ -2,6 +2,7 @@ import React from 'react';
 import { Image, Video } from 'lucide-react';
 import { UserAvatar } from '../../common/UserAvatar';
 import { useLanguage } from '../../../context/LanguageContext';
+import { ProfileLink } from '../../common/ProfileLink';
 
 interface QuickCreatePostTriggerProps {
   user: any;
@@ -32,7 +33,9 @@ export const QuickCreatePostTrigger: React.FC<QuickCreatePostTriggerProps> = ({
   return (
     <div className="bg-white dark:bg-[#242526] rounded-xl shadow-sm p-3 mb-4 border border-gray-200 dark:border-[#393a3b] transition-colors select-none">
       <div className="flex items-center space-x-2.5">
-        <UserAvatar src={user?.avatar} alt={user?.fullName || user?.username} size="md" className="w-10 h-10 rounded-full" />
+        <ProfileLink userId={user?.id}>
+          <UserAvatar src={user?.avatar} alt={user?.fullName || user?.username} size="md" className="w-10 h-10 rounded-full" />
+        </ProfileLink>
         <div
           onClick={onOpen}
           className="flex-1 bg-gray-100 dark:bg-[#3a3b3c] hover:bg-gray-200 dark:hover:bg-[#4e4f50] text-gray-500 dark:text-[#b0b3b8] rounded-full py-2.5 px-4 text-sm font-normal flex items-center justify-between cursor-pointer transition"

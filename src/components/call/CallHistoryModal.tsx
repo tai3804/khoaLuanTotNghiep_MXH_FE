@@ -130,6 +130,7 @@ export const CallHistoryModal: React.FC = () => {
                   key={item.callSessionId}
                   item={item}
                   partner={partner}
+                  onOpenProfile={() => setIsCallHistoryOpen(false)}
                   isOutgoing={isOutgoing}
                   isMissed={isMissed}
                   isVideo={isVideo}

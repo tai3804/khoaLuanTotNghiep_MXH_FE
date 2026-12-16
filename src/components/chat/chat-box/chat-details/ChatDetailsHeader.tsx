@@ -3,6 +3,7 @@ import { User, Bell, BellOff, X } from 'lucide-react';
 import { ChatUser } from '../types';
 import { UserAvatar } from '../../../common/UserAvatar';
 import { GroupAvatar } from '../../../common/GroupAvatar';
+import { ProfileLink } from '../../../common/ProfileLink';
 
 interface ChatDetailsHeaderProps {
   friend: ChatUser;
@@ -34,7 +35,9 @@ export const ChatDetailsHeader: React.FC<ChatDetailsHeaderProps> = ({
           <GroupAvatar name={friend.name} size="lg" shape="circle" className="w-12 h-12 text-lg" />
         ) : (
           <>
-            <UserAvatar src={friend.avatar} alt={friend.name} size="lg" className="w-12 h-12" />
+            <ProfileLink userId={targetUserId}>
+              <UserAvatar src={friend.avatar} alt={friend.name} size="lg" className="w-12 h-12" />
+            </ProfileLink>
             {friend.online && (
               <span className="absolute bottom-0 right-0 w-3.5 h-3.5 bg-green-500 border-2 border-white dark:border-[#242526] rounded-full" />
             )}

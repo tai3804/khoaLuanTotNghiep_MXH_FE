@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { NotificationItem, NotificationType } from '../../../types/notification';
 import { UserAvatar } from '../../common/UserAvatar';
+import { ProfileLink } from '../../common/ProfileLink';
 
 interface NotificationItemCardProps {
   item: NotificationItem;
@@ -331,12 +332,14 @@ export const NotificationItemCard: React.FC<NotificationItemCardProps> = ({
     >
       {/* Avatar with Facebook Reaction/Action Badge */}
       <div className="relative shrink-0 mt-0.5">
-        <UserAvatar
-          src={avatarSrc}
-          alt={profile?.name || item.title || 'User'}
-          size="lg"
-          className="w-13 h-13"
-        />
+        <ProfileLink userId={item.actorId}>
+          <UserAvatar
+            src={avatarSrc}
+            alt={profile?.name || item.title || 'User'}
+            size="lg"
+            className="w-13 h-13"
+          />
+        </ProfileLink>
         <span
           className={`absolute -bottom-1 -right-1 w-6 h-6 rounded-full ${bg} flex items-center justify-center ring-2 ring-white dark:ring-[#242526] shadow-md`}
         >

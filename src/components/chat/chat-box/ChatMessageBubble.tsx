@@ -10,6 +10,7 @@ import { VoiceMessagePlayer } from './VoiceMessagePlayer';
 import { mediaService } from '../../../services/mediaService';
 import { useLanguage } from '../../../context/LanguageContext';
 import { attachmentName, classifyAttachment } from './chatAttachment';
+import { ProfileLink } from '../../common/ProfileLink';
 
 interface ChatMessageBubbleProps {
   msg: Message;
@@ -194,12 +195,14 @@ export const ChatMessageBubble: React.FC<ChatMessageBubbleProps> = ({
       <div className={`flex items-end gap-1.5 max-w-[85%] ${isMe ? 'flex-row-reverse' : 'flex-row'}`}>
         {/* Avatar */}
         {isGroup && !isMe && (
-          <UserAvatar
-            src={msg.senderAvatar}
-            alt={msg.senderName || 'Thành viên'}
-            size="sm"
-            className="w-6 h-6 rounded-full shrink-0 mb-0.5"
-          />
+          <ProfileLink userId={msg.senderId}>
+            <UserAvatar
+              src={msg.senderAvatar}
+              alt={msg.senderName || 'Thành viên'}
+              size="sm"
+              className="w-6 h-6 rounded-full shrink-0 mb-0.5"
+            />
+          </ProfileLink>
         )}
 
         {/* Bubble Content or Editor */}

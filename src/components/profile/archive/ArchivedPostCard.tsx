@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { RotateCcw, Trash2, Lock, Calendar } from 'lucide-react';
 import { ArchivedPostItemProps } from './types';
 import { useLanguage } from '../../../context/LanguageContext';
+import { ProfileLink } from '../../common/ProfileLink';
 
 export const ArchivedPostCard: React.FC<ArchivedPostItemProps> = ({
   post,
@@ -24,14 +25,16 @@ export const ArchivedPostCard: React.FC<ArchivedPostItemProps> = ({
       {/* Post Header: Author + Timestamp + Archived Status Badge */}
       <div className="flex items-center justify-between gap-3 mb-3">
         <div className="flex items-center gap-2.5">
-          <img
-            src={post.authorAvatar || '/default-avatar.png'}
-            alt={post.authorName}
-            className="w-9 h-9 rounded-full object-cover ring-2 ring-white dark:ring-[#242526]"
-            onError={(e) => {
-              (e.target as HTMLImageElement).src = '/default-avatar.png';
-            }}
-          />
+          <ProfileLink userId={post.userId}>
+            <img
+              src={post.authorAvatar || '/default-avatar.png'}
+              alt={post.authorName}
+              className="w-9 h-9 rounded-full object-cover ring-2 ring-white dark:ring-[#242526]"
+              onError={(e) => {
+                (e.target as HTMLImageElement).src = '/default-avatar.png';
+              }}
+            />
+          </ProfileLink>
           <div>
             <h4 className="text-xs sm:text-sm font-bold text-gray-900 dark:text-[#e4e6eb]">
               {post.authorName || 'Người dùng'}

@@ -4,6 +4,7 @@ import { ChatUser } from '../../../components/chat/chat-box';
 import { UserAvatar } from '../../common/UserAvatar';
 import { CreateGroupModal } from '../../chat/CreateGroupModal';
 import { formatMessageSnippet } from '../../../utils/formatMessageSnippet';
+import { ProfileLink } from '../../common/ProfileLink';
 
 interface HeaderMessengerDropdownProps {
   msgMenuRef: RefObject<HTMLDivElement | null>;
@@ -146,7 +147,9 @@ export const HeaderMessengerDropdown: React.FC<HeaderMessengerDropdownProps> = (
                   className="flex items-center space-x-3 p-2 hover:bg-gray-50 dark:hover:bg-[#3a3b3c] rounded-xl cursor-pointer transition group"
                 >
                   <div className="relative shrink-0">
-                    <UserAvatar src={contact.avatar} alt={contact.name} size="md" />
+                    <ProfileLink userId={contact.isGroup ? undefined : contact.userId || contact.id} onNavigate={() => setShowMsgMenu(false)}>
+                      <UserAvatar src={contact.avatar} alt={contact.name} size="md" />
+                    </ProfileLink>
                     {Boolean(contact.online) && !contact.isGroup && (
                       <span className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-green-500 border-2 border-white dark:border-[#242526] rounded-full" />
                     )}

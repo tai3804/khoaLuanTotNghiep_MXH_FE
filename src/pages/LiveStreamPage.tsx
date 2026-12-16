@@ -20,6 +20,7 @@ import { HostStudioChatInput } from '../components/live-studio/chat/HostStudioCh
 import { HostStudioPinnedComment } from '../components/live-studio/chat/HostStudioPinnedComment';
 import { formatElapsed } from '../utils/timeAgo';
 import { useLiveRoomSettings, useSlowMode } from '../services/liveRoomSettings';
+import { ProfileLink } from '../components/common/ProfileLink';
 
 export const LiveStreamPage: React.FC = () => {
   const { postId } = useParams<{ postId: string }>();
@@ -394,6 +395,7 @@ export const LiveStreamPage: React.FC = () => {
                 isMuted={viewerStream.isMuted}
                 isConnected={viewerStream.isConnected}
                 hostAvatar={post?.authorAvatar}
+                hostId={post?.userId}
                 hostName={post?.authorName || ''}
                 cleanTitle={cleanTitle}
                 onToggleMute={viewerStream.toggleMute}
@@ -418,7 +420,9 @@ export const LiveStreamPage: React.FC = () => {
           {/* Host Info & Details Card */}
           <div className="p-4 bg-zinc-900 border border-zinc-800 rounded-2xl flex items-center justify-between">
             <div className="flex items-center space-x-3 min-w-0">
-              <UserAvatar src={post?.authorAvatar} alt={post?.authorName} size="md" className="w-11 h-11 rounded-full ring-2 ring-red-500" />
+              <ProfileLink userId={post?.userId}>
+                <UserAvatar src={post?.authorAvatar} alt={post?.authorName} size="md" className="w-11 h-11 rounded-full ring-2 ring-red-500" />
+              </ProfileLink>
               <div className="truncate">
                 <div className="flex items-center space-x-1.5">
                   <span className="text-sm font-bold text-white truncate">{post?.authorName}</span>
@@ -473,7 +477,9 @@ export const LiveStreamPage: React.FC = () => {
                 const isHostAuthor = Boolean(post?.authorName && c.authorName === post.authorName);
                 return (
                   <div key={c.id} className="pt-2 first:pt-0 flex items-start space-x-2.5">
-                    <UserAvatar src={c.authorAvatar} alt={c.authorName} size="sm" className="w-7 h-7 shrink-0 mt-0.5 rounded-full" />
+                    <ProfileLink userId={c.authorId}>
+                      <UserAvatar src={c.authorAvatar} alt={c.authorName} size="sm" className="w-7 h-7 shrink-0 mt-0.5 rounded-full" />
+                    </ProfileLink>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center space-x-1.5 truncate">
                         <span className="text-xs font-bold text-blue-400 truncate">{c.authorName}</span>

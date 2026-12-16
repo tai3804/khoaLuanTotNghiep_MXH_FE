@@ -10,6 +10,7 @@ import { TimeAgo } from '../../common/TimeAgo';
 import { RichContentRenderer } from '../../common/RichContentRenderer';
 import { useMentionSuggestions, MentionDropdown } from '../../common/mention-autocomplete';
 import { EmojiPickerPopover } from '../../common/EmojiPickerPopover';
+import { ProfileLink } from '../../common/ProfileLink';
 
 interface PostCardCommentsPreviewProps {
   displayedComments: Comment[];
@@ -367,7 +368,9 @@ export const PostCardCommentsPreview: React.FC<PostCardCommentsPreviewProps> = (
 
       {/* Inline Quick Comment Input Form */}
       <form onSubmit={onFormSubmit} className="flex items-center space-x-2 pt-1">
-        <UserAvatar src={user?.avatar} alt={user?.fullName || user?.username} size="sm" className="w-8 h-8 rounded-full shrink-0" />
+        <ProfileLink userId={user?.id}>
+          <UserAvatar src={user?.avatar} alt={user?.fullName || user?.username} size="sm" className="w-8 h-8 rounded-full shrink-0" />
+        </ProfileLink>
         <div className="flex-1 relative flex items-center">
           <input
             ref={inputRef}

@@ -1,6 +1,7 @@
 import React, { RefObject } from 'react';
 import { X, Loader2, Send } from 'lucide-react';
 import { Comment } from '../../../types';
+import { ProfileLink } from '../../common/ProfileLink';
 
 interface ReelsCommentsDrawerProps {
   isOpen: boolean;
@@ -56,11 +57,13 @@ export const ReelsCommentsDrawer: React.FC<ReelsCommentsDrawerProps> = ({
         ) : (
           comments.map((c) => (
             <div key={c.id} className="flex items-start space-x-2.5 text-xs">
-              <img
-                src={c.authorAvatar || '/default-avatar.png'}
-                alt={c.authorName}
-                className="w-8 h-8 rounded-full object-cover shrink-0"
-              />
+              <ProfileLink userId={c.userId} onNavigate={onClose}>
+                <img
+                  src={c.authorAvatar || '/default-avatar.png'}
+                  alt={c.authorName}
+                  className="w-8 h-8 rounded-full object-cover shrink-0"
+                />
+              </ProfileLink>
               <div className="flex-1 bg-gray-100 dark:bg-[#3a3b3c] p-2.5 rounded-2xl">
                 <span className="font-bold text-gray-900 dark:text-[#e4e6eb] block mb-0.5">
                   {c.authorName}

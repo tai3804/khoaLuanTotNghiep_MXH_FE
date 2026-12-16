@@ -3,6 +3,7 @@ import { Search, MoreHorizontal, UserX } from 'lucide-react';
 import { ChatUser } from '../../../components/chat/chat-box';
 import { UserAvatar } from '../../common/UserAvatar';
 import { useLanguage } from '../../../context/LanguageContext';
+import { ProfileLink } from '../../common/ProfileLink';
 
 interface ContactsSectionProps {
   t: (key: string) => string;
@@ -83,7 +84,9 @@ export const ContactsSection: React.FC<ContactsSectionProps> = ({
               className="flex items-center space-x-3 px-2 py-1.5 rounded-xl hover:bg-gray-200/60 dark:hover:bg-[#3a3b3c]/60 cursor-pointer transition group"
             >
               <div className="relative shrink-0">
-                <UserAvatar src={contact.avatar} alt={contact.name} size="sm" className="w-9 h-9 rounded-full" />
+                <ProfileLink userId={contact.userId || contact.id}>
+                  <UserAvatar src={contact.avatar} alt={contact.name} size="sm" className="w-9 h-9 rounded-full" />
+                </ProfileLink>
                 {contact.online && (
                   <span className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-green-500 border-2 border-white dark:border-[#242526] rounded-full" />
                 )}

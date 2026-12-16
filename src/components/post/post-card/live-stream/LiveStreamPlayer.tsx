@@ -116,6 +116,7 @@ export const LiveStreamPlayer: React.FC<LiveStreamPlayerProps> = ({ post }) => {
           isMuted={viewerStream.isMuted}
           isConnected={viewerStream.isConnected}
           hostAvatar={post.authorAvatar}
+          hostId={post.userId}
           hostName={post.authorName}
           cleanTitle={cleanTitle}
           onToggleMute={viewerStream.toggleMute}

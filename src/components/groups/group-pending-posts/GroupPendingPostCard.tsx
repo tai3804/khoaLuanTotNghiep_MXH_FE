@@ -13,6 +13,7 @@ import {
 import { Post } from '../../../types';
 import { UserAvatar } from '../../common/UserAvatar';
 import { TimeAgo } from '../../common/TimeAgo';
+import { ProfileLink } from '../../common/ProfileLink';
 
 interface GroupPendingPostCardProps {
   post: Post;
@@ -33,7 +34,9 @@ export const GroupPendingPostCard: React.FC<GroupPendingPostCardProps> = ({
       <div className="p-4 sm:p-5">
         <div className="flex items-start justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
-            <UserAvatar src={post.authorAvatar} alt={post.authorName} size="md" />
+            <ProfileLink userId={post.userId}>
+              <UserAvatar src={post.authorAvatar} alt={post.authorName} size="md" />
+            </ProfileLink>
             <div className="min-w-0">
               <p className="truncate text-sm font-bold text-gray-900 dark:text-white">
                 {post.authorName || 'Thành viên'}

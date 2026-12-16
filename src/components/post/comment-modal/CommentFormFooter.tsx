@@ -4,6 +4,7 @@ import { UserAvatar } from '../../common/UserAvatar';
 import { CommentAiSuggestions } from './CommentAiSuggestions';
 import { useMentionSuggestions, MentionDropdown } from '../../common/mention-autocomplete';
 import { EmojiPickerPopover } from '../../common/EmojiPickerPopover';
+import { ProfileLink } from '../../common/ProfileLink';
 
 interface CommentFormFooterProps {
   user: any;
@@ -125,7 +126,9 @@ export const CommentFormFooter: React.FC<CommentFormFooterProps> = ({
       )}
 
       <form onSubmit={onFormSubmit} className="flex items-center space-x-2">
-        <UserAvatar src={user?.avatar} alt={user?.fullName || user?.username} size="sm" className="w-9 h-9 rounded-full shrink-0" />
+        <ProfileLink userId={user?.id}>
+          <UserAvatar src={user?.avatar} alt={user?.fullName || user?.username} size="sm" className="w-9 h-9 rounded-full shrink-0" />
+        </ProfileLink>
         <div className="flex-1 relative flex items-center">
           <input
             ref={inputRef}

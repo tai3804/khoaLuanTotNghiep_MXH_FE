@@ -1,6 +1,8 @@
 import React from 'react';
 import { X, RotateCw, Sparkles, Calendar } from 'lucide-react';
 import { ProfessionalBadge } from '../ProfessionalBadge';
+import { ProfileLink } from '../../../common/ProfileLink';
+import { useAuth } from '../../../../context/AuthContext';
 
 interface DashboardHeaderProps {
   fullName: string;
@@ -23,16 +25,19 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
   onClose,
   loading,
 }) => {
+  const { user } = useAuth();
   return (
     <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-5 sm:p-6 border-b border-gray-100 dark:border-neutral-800 bg-white/80 dark:bg-[#242526]/80 backdrop-blur-md sticky top-0 z-20">
       {/* User Info */}
       <div className="flex items-center gap-3.5">
         <div className="relative">
-          <img
-            src={avatarUrl && avatarUrl.trim() !== '' ? avatarUrl : '/default-avatar.png'}
-            alt=""
-            className="w-12 h-12 rounded-full object-cover ring-2 ring-blue-500/30"
-          />
+          <ProfileLink userId={user?.id}>
+            <img
+              src={avatarUrl && avatarUrl.trim() !== '' ? avatarUrl : '/default-avatar.png'}
+              alt=""
+              className="w-12 h-12 rounded-full object-cover ring-2 ring-blue-500/30"
+            />
+          </ProfileLink>
           <div className="absolute -bottom-1 -right-1 p-0.5 rounded-full bg-blue-500 text-white">
             <Sparkles className="w-3 h-3" />
           </div>

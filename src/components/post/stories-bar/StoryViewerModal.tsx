@@ -20,6 +20,7 @@ import { storyService, StoryViewerItem, parseStoryCaption } from '../../../servi
 import { useToast } from '../../../context/ToastContext';
 import { useConfirm } from '../../../context/ConfirmContext';
 import { StoryMusicBadge } from './StoryMusicBadge';
+import { ProfileLink } from '../../common/ProfileLink';
 
 interface StoryViewerModalProps {
   selectedStory: any | null;
@@ -331,7 +332,9 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
 
         {/* Top Header Row: User Info & Controls */}
         <div className="absolute top-6 left-3.5 right-3.5 z-30 flex items-center gap-2.5 bg-gradient-to-b from-black/80 via-black/40 to-transparent pb-6 pt-1">
-          <UserAvatar src={avatarUrl} alt={authorName} size="md" />
+          <ProfileLink userId={selectedStory.userId} onNavigate={onClose}>
+            <UserAvatar src={avatarUrl} alt={authorName} size="md" />
+          </ProfileLink>
           <div className="min-w-0">
             <p className="font-bold text-white text-sm truncate drop-shadow-md">{authorName}</p>
             <div className="flex items-center gap-1.5 text-xs text-white/80 drop-shadow-sm">
@@ -560,11 +563,13 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
               <div className="space-y-1.5 divide-y divide-white/5">
                 {viewers.map((viewer) => (
                   <div key={viewer.id} className="flex items-center gap-2.5 pt-1.5">
-                    <UserAvatar
-                      src={viewer.viewerAvatar || '/default-avatar.png'}
-                      alt={viewer.viewerName || 'Người dùng'}
-                      size="sm"
-                    />
+                    <ProfileLink userId={viewer.viewerId} onNavigate={onClose}>
+                      <UserAvatar
+                        src={viewer.viewerAvatar || '/default-avatar.png'}
+                        alt={viewer.viewerName || 'Người dùng'}
+                        size="sm"
+                      />
+                    </ProfileLink>
                     <div className="min-w-0 flex-1">
                       <p className="text-xs font-semibold text-white truncate">
                         {viewer.viewerName || 'Người dùng'}

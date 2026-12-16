@@ -12,6 +12,7 @@ import { PostMediaGallery } from '../post/post-card/PostMediaGallery';
 import { useToast } from '../../context/ToastContext';
 import { getApiErrorMessage } from '../../utils/apiError';
 import { EmptyState, ErrorState, TabCard } from './groupTabUi';
+import { ProfileLink } from '../common/ProfileLink';
 
 /** Hàng đợi duyệt bài: quản trị/kiểm duyệt viên xem trước từng bài rồi Duyệt hoặc Từ chối (giống "Bài viết đang chờ" của Facebook). */
 export const GroupPendingPostsTab = ({ group }: { group: GroupResponse }) => {
@@ -139,7 +140,9 @@ export const GroupPendingPostsTab = ({ group }: { group: GroupResponse }) => {
               <article key={post.id} className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm dark:border-[#393a3b] dark:bg-[#242526]" data-pending-post={post.id}>
                 <div className="p-4 pb-3">
                   <div className="flex items-center gap-3">
-                    <UserAvatar src={post.authorAvatar} alt={post.authorName} size="md" className="h-11 w-11 rounded-full" />
+                    <ProfileLink userId={post.userId}>
+                      <UserAvatar src={post.authorAvatar} alt={post.authorName} size="md" className="h-11 w-11 rounded-full" />
+                    </ProfileLink>
                     <div className="min-w-0">
                       <p className="truncate text-[15px] font-bold text-gray-900 dark:text-[#e4e6eb]">{post.authorName || 'Thành viên'}</p>
                       <div className="mt-0.5 flex items-center gap-1.5 text-xs text-gray-500 dark:text-[#b0b3b8]">
