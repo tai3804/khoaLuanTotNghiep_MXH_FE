@@ -91,6 +91,13 @@ export const CommentItem: React.FC<CommentItemProps> = ({
       ? user.avatar
       : c.authorAvatar;
 
+  const openReplyProfile = (userId?: string) => {
+    if (onViewProfile && userId) {
+      onClose();
+      onViewProfile(userId);
+    }
+  };
+
   return (
     <div className="space-y-2">
       {/* Main Comment */}
@@ -221,11 +228,13 @@ export const CommentItem: React.FC<CommentItemProps> = ({
 
             return (
               <div key={reply.id} className="flex space-x-2.5 items-start">
-                <UserAvatar src={rAvatar} alt={rName} size="sm" className="w-7 h-7 rounded-full shrink-0" />
+                <div onClick={() => openReplyProfile(reply.userId)} className="cursor-pointer shrink-0">
+                  <UserAvatar src={rAvatar} alt={rName} size="sm" className="w-7 h-7 rounded-full shrink-0" />
+                </div>
                 <div className="flex-1">
                   <div className="bg-gray-100 dark:bg-[#3a3b3c] p-2.5 rounded-2xl inline-block max-w-full">
                     <div className="flex items-center gap-1.5 flex-wrap">
-                      <h6 className="font-bold text-xs text-gray-900 dark:text-[#e4e6eb] cursor-pointer hover:underline">
+                      <h6 onClick={() => openReplyProfile(reply.userId)} className="font-bold text-xs text-gray-900 dark:text-[#e4e6eb] cursor-pointer hover:underline">
                         {rName}
                       </h6>
                       {reply.isTopFan && <TopFanBadge size="sm" />}
