@@ -43,12 +43,18 @@ export const mediaService = {
   /**
    * Upload single media file (image/video) to S3 via media-service
    */
-  uploadMedia: async (file: File, folder: string = 'uploads', onProgress?: (percent: number) => void): Promise<MediaItem> => {
+  uploadMedia: async (
+    file: File,
+    folder: string = 'uploads',
+    onProgress?: (percent: number) => void,
+    signal?: AbortSignal,
+  ): Promise<MediaItem> => {
     const formData = new FormData();
     formData.append('file', file);
     formData.append('folder', folder);
 
     const res = await api.post('/media/upload', formData, {
+      signal,
       headers: {
         'Content-Type': 'multipart/form-data',
       },

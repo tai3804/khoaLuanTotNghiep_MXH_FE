@@ -1,5 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { useAuth } from './AuthContext';
+import { useToast } from './ToastContext';
+import { chatUploads } from '../services/chatUploadStore';
 import { chatService } from '../services/chatService';
 import { userService, fetchAuthorProfile, authorProfileCache } from '../services/userService';
 import { websocketService } from '../services/websocket';
@@ -29,6 +31,7 @@ const ChatContext = createContext<ChatContextType | undefined>(undefined);
 
 export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, isAuthenticated } = useAuth();
+  const toast = useToast();
   const [conversations, setConversations] = useState<ChatUser[]>([]);
   const conversationsRef = useRef<ChatUser[]>([]);
   conversationsRef.current = conversations;
@@ -36,6 +39,19 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const activeChatIdsRef = useRef<Set<string>>(new Set());
   const initialFetchDoneRef = useRef<boolean>(false);
   const subscribedConvIdsRef = useRef<Set<string>>(new Set());
+
+  // Gửi tệp chạy nền (services/chatUploadStore): báo lỗi chung, và sau khi tải lại trang thì gửi tiếp các tệp còn dang dở
+  useEffect(() => {
+    chatUploads.setNotifier((upload, reason) =>
+      toast.showError(`Không gửi được "${upload.name}". ${reason || 'Vui lòng thử lại.'}`),
+    );
+    return () => chatUploads.setNotifier(null);
+  }, [toast]);
+
+  useEffect(() => {
+    if (isAuthenticated && user?.id) void chatUploads.resume(String(user.id));
+    if (!isAuthenticated) chatUploads.reset();
+  }, [isAuthenticated, user?.id]);
 
   const registerActiveChat = useCallback((convId: string) => {
     if (convId) activeChatIdsRef.current.add(String(convId));

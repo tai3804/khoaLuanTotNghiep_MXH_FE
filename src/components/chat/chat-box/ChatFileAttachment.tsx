@@ -15,14 +15,15 @@ import {
 } from 'lucide-react';
 import { useLanguage } from '../../../context/LanguageContext';
 import { fileCategory, fileExt, formatBytes, FileCategory } from './chatAttachment';
+import { UploadIndicator } from './UploadIndicator';
 
 interface ChatFileAttachmentProps {
   fileUrl: string;
   fileName: string;
   fileSize?: number;
   isMe?: boolean;
-  /** 0-100 khi đang tải lên; undefined khi đã gửi xong */
-  progress?: number;
+  /** Có giá trị khi tệp đang được gửi: hiện chỉ báo dùng chung thay cho dung lượng */
+  uploadId?: string;
 }
 
 const ICONS: Record<FileCategory['icon'], React.ElementType> = {
@@ -171,13 +172,13 @@ export const FileTypeIcon: React.FC<{ ext: string; className?: string }> = ({ ex
 };
 
 /** Thẻ tập tin kiểu Messenger: biểu tượng theo loại, tên, loại + dung lượng, nút tải về. */
-export const ChatFileAttachment: React.FC<ChatFileAttachmentProps> = ({ fileUrl, fileName, fileSize, isMe = false, progress }) => {
+export const ChatFileAttachment: React.FC<ChatFileAttachmentProps> = ({ fileUrl, fileName, fileSize, isMe = false, uploadId }) => {
   const { language } = useLanguage();
   const isEn = language === 'en';
   const ext = fileExt(fileName) || fileExt(fileUrl);
   const category = fileCategory(ext);
   const displayName = fileName || (isEn ? 'Attached file' : 'Tập tin đính kèm');
-  const processing = progress !== undefined;
+  const processing = Boolean(uploadId);
 
   const open = (e: React.MouseEvent | React.KeyboardEvent) => {
     e.stopPropagation();
@@ -209,17 +210,7 @@ export const ChatFileAttachment: React.FC<ChatFileAttachmentProps> = ({ fileUrl,
           {displayName}
         </p>
         {processing ? (
-          <div className="mt-1">
-            <div className="h-1 rounded-full bg-gray-200 dark:bg-[#3e4042] overflow-hidden">
-              <div
-                className="h-full bg-[var(--chat-accent,#1877f2)] transition-[width] duration-200"
-                style={{ width: `${Math.max(4, progress!)}%` }}
-              />
-            </div>
-            <p className="text-[10px] text-gray-500 dark:text-[#b0b3b8] mt-0.5">
-              {isEn ? 'Processing…' : 'Đang xử lý…'} {progress! < 100 ? `${progress}%` : ''}
-            </p>
-          </div>
+          <UploadIndicator uploadId={uploadId!} variant="bar" />
         ) : (
           <p className="text-[10px] text-gray-500 dark:text-[#b0b3b8] mt-0.5 truncate">{meta || (isEn ? 'File' : 'Tập tin')}</p>
         )}

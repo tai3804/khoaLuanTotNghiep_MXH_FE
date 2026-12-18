@@ -1,10 +1,10 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { useAuth } from '../../../context/AuthContext';
 import { useChat } from '../../../context/ChatContext';
 import { useToast } from '../../../context/ToastContext';
 import { chatService, websocketService } from '../../../services/api';
 import { userService, fetchAuthorProfile, authorProfileCache } from '../../../services/userService';
-import { mediaService } from '../../../services/mediaService';
+import { chatUploads, useChatUploads, ChatUpload } from '../../../services/chatUploadStore';
 import { ChatUser } from './types';
 import { messageTypeForFile } from './chatAttachment';
 
@@ -24,8 +24,8 @@ export interface Message {
   fileSize?: number;
   /** Ảnh/video trên máy (blob:) để hiển thị ngay khi đang tải lên */
   previewUrl?: string;
-  /** 0-100 khi tệp đang được tải lên và xử lý */
-  uploadProgress?: number;
+  /** Có giá trị khi tin này là tệp đang gửi (xem services/chatUploadStore) */
+  uploadId?: string;
 }
 
 // Messenger-style timestamp: keep a compact clock for the last 24 hours;
@@ -74,9 +74,8 @@ const getStoredMessages = (key: string): Message[] | null => {
 const storeMessages = (key: string, msgs: Message[]) => {
   try {
     chatMessagesMemoryCache.set(key, msgs);
-    // bỏ tin đang tải lên và bản xem trước blob: (mất hiệu lực sau khi tải lại trang)
+    // bỏ bản xem trước blob: (mất hiệu lực sau khi tải lại trang)
     const slice = msgs
-      .filter((m) => m.uploadProgress === undefined)
       .slice(-30)
       .map(({ previewUrl: _p, ...m }) => m);
     sessionStorage.setItem(`chat_cache_${key}`, JSON.stringify(slice));
@@ -98,7 +97,8 @@ export const useChatBoxData = ({ friend }: UseChatBoxDataProps) => {
     ? getStoredMessages(cacheKey) || (friend.conversationId ? getStoredMessages(friend.conversationId) : null)
     : null;
 
-  const [messages, setMessages] = useState<Message[]>(() => initialCached || []);
+  // Tin đã có trên máy chủ; tệp đang gửi nằm riêng trong chatUploads và được ghép vào `messages` bên dưới
+  const [serverMessages, setMessages] = useState<Message[]>(() => initialCached || []);
   const [inputText, setInputText] = useState('');
   const [isMinimized, setIsMinimized] = useState(false);
   const [conversationId, setConversationId] = useState<string | null>(() => (cacheKey ? chatConvIdMemoryCache.get(cacheKey) : null) || friend.conversationId || null);
@@ -110,10 +110,45 @@ export const useChatBoxData = ({ friend }: UseChatBoxDataProps) => {
     if (friend.conversationId) storeMessages(friend.conversationId, newMsgs);
   }, [cacheKey, conversationId, friend.conversationId]);
   const [isWsLive, setIsWsLive] = useState(false);
-  const [uploading, setUploading] = useState(false);
   const [groupDetail, setGroupDetail] = useState<any>(null);
   const [partnerProfile, setPartnerProfile] = useState<{ userId?: string; name: string; avatar: string } | null>(null);
   const [loadingOlder, setLoadingOlder] = useState(false);
+
+  // Ghép tệp đang gửi vào cuối danh sách. Chúng nằm ngoài state của khung chat nên không mất khi danh sách bị tải lại,
+  // khi đóng/mở khung chat hay khi tải lại trang.
+  const pendingUploads = useChatUploads(conversationId, user?.id);
+  const messages = useMemo<Message[]>(() => {
+    if (pendingUploads.length === 0) return serverMessages;
+    const byUrl = new Map<string, ChatUpload>();
+    pendingUploads.forEach((u) => u.fileUrl && byUrl.set(u.fileUrl, u));
+    const matched = new Set<string>();
+    // tin đã về qua WebSocket trước khi tệp báo xong: giữ ảnh xem trước để không bị chớp
+    const base = serverMessages.map((m) => {
+      const u = m.mediaUrl ? byUrl.get(m.mediaUrl) : undefined;
+      if (!u) return m;
+      matched.add(u.id);
+      return { ...m, previewUrl: u.previewUrl, fileSize: m.fileSize ?? u.size, fileName: m.fileName ?? u.name };
+    });
+    const pending = pendingUploads
+      .filter((u) => !matched.has(u.id))
+      .map<Message>((u) => ({
+        id: `msg-up-${u.id}`,
+        uploadId: u.id,
+        senderId: user?.id || 'me',
+        senderName: 'Bạn',
+        senderAvatar: user?.avatar,
+        text: u.name,
+        // FILE cần một mediaUrl khác rỗng để được vẽ thành thẻ tệp
+        mediaUrl: u.fileUrl ?? u.previewUrl ?? 'pending-upload',
+        previewUrl: u.previewUrl,
+        type: u.kind,
+        fileName: u.name,
+        fileSize: u.size,
+        time: formatMessageTime(new Date(u.createdAt)),
+        status: 'SENDING',
+      }));
+    return [...base, ...pending];
+  }, [serverMessages, pendingUploads, user?.id, user?.avatar]);
   // Keep ChatContext informed of active chat to suppress unread badges for current conversation
   useEffect(() => {
     if (conversationId && !isMinimized) {
@@ -222,123 +257,52 @@ export const useChatBoxData = ({ friend }: UseChatBoxDataProps) => {
     markConversationAsRead(conversationId, lastReal?.id);
   };
 
-  // Gửi tệp như Messenger: tin nhắn hiện ngay với bản xem trước + tiến độ "Đang xử lý", không cần chờ hay thông báo nổi
-  const sendOneFile = async (file: File, convId: string) => {
-    const msgType = messageTypeForFile(file);
-    const tempId = `msg-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    const previewUrl = msgType === 'FILE' ? undefined : URL.createObjectURL(file);
-    const patch = (fields: Partial<Message>) =>
-      setMessages((prev) => prev.map((m) => (m.id === tempId ? { ...m, ...fields } : m)));
-
-    setMessages((prev) => [
-      ...prev,
-      {
-        id: tempId,
-        senderId: user?.id || 'me',
-        senderName: 'Bạn',
-        senderAvatar: user?.avatar,
-        text: file.name,
-        mediaUrl: null,
-        previewUrl,
-        type: msgType,
-        fileName: file.name,
-        fileSize: file.size,
-        time: formatMessageTime(new Date()),
-        status: 'SENDING',
-        uploadProgress: 0,
-      },
-    ]);
-
-    try {
-      let lastPct = -1;
-      const uploaded = await mediaService.uploadMedia(file, 'chats', (pct) => {
-        // tối đa 95% cho tới khi máy chủ xử lý xong và tin nhắn được lưu
-        const shown = Math.min(95, pct);
-        if (shown - lastPct >= 5) {
-          lastPct = shown;
-          patch({ uploadProgress: shown });
-        }
-      });
-      if (!uploaded?.fileUrl) throw new Error('Không nhận được đường dẫn tệp');
-      patch({ uploadProgress: 100, mediaUrl: uploaded.fileUrl });
-
-      const res = await chatService.sendFileMessage(convId, uploaded.fileUrl, file.name, msgType);
-      const actualId = res && (res.messageId || res.id) ? String(res.messageId || res.id) : null;
+  // Tệp đang gửi do chatUploads (services/chatUploadStore) lo: chạy nền, không phụ thuộc khung chat còn mở hay không.
+  // Khi xong, nếu tin chưa về qua WebSocket thì thêm vào danh sách.
+  useEffect(() => {
+    if (!conversationId) return;
+    return chatUploads.onSent((ev) => {
+      if (ev.conversationId !== conversationId) return;
+      const id = ev.messageId || `msg-sent-${ev.uploadId}`;
       setMessages((prev) => {
-        // Tin từ WebSocket có thể đến trước: giữ bản xem trước để ảnh không nháy lại
-        if (actualId && prev.some((m) => m.id === actualId)) {
-          return prev
-            .filter((m) => m.id !== tempId)
-            .map((m) => (m.id === actualId ? { ...m, previewUrl, fileSize: file.size, fileName: file.name } : m));
-        }
-        return prev.map((m) =>
-          m.id === tempId ? { ...m, id: actualId || m.id, status: 'SENT', uploadProgress: undefined } : m,
-        );
+        if (prev.some((m) => m.id === id || m.mediaUrl === ev.fileUrl)) return prev;
+        return [
+          ...prev,
+          {
+            id,
+            senderId: user?.id || 'me',
+            senderName: 'Bạn',
+            senderAvatar: user?.avatar,
+            text: ev.name,
+            mediaUrl: ev.fileUrl,
+            type: ev.kind,
+            fileName: ev.name,
+            fileSize: ev.size,
+            time: formatMessageTime(new Date()),
+            status: 'SENT',
+          },
+        ];
       });
-    } catch (err: any) {
-      setMessages((prev) => prev.filter((m) => m.id !== tempId));
-      if (previewUrl) URL.revokeObjectURL(previewUrl);
-      toast.showError(`Không gửi được "${file.name}": ${err.response?.data?.message || err.message}`);
-    }
-  };
+    });
+  }, [conversationId, user?.id, user?.avatar]);
 
   const handleChatFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files || []);
+    const picked = Array.from(e.target.files || []);
     // cho phép chọn lại cùng tệp
     e.target.value = '';
-    if (!files.length || !conversationId) return;
-    files.forEach((file) => void sendOneFile(file, conversationId));
+    if (!picked.length || !conversationId || !user?.id) return;
+    picked.forEach((file) =>
+      chatUploads.enqueue({ userId: String(user.id), conversationId, file, kind: messageTypeForFile(file) }),
+    );
   };
 
   const handleSendVoice = async (audioBlob: Blob) => {
-    if (!conversationId) {
+    if (!conversationId || !user?.id) {
       toast.showError('Không tìm thấy cuộc trò chuyện');
       return;
     }
-    const voiceFileName = `voice_${Date.now()}.webm`;
-    const voiceFile = new File([audioBlob], voiceFileName, { type: audioBlob.type || 'audio/webm' });
-    const localAudioUrl = URL.createObjectURL(audioBlob);
-    const tempId = 'temp_voice_' + Date.now();
-
-    try {
-      setUploading(true);
-      const optimisticMsg: any = {
-        id: tempId,
-        senderId: user?.id,
-        senderName: user?.fullName || user?.username || 'You',
-        text: '',
-        mediaUrl: localAudioUrl,
-        type: 'AUDIO',
-        fileName: voiceFileName,
-        fileSize: voiceFile.size,
-        createdAt: new Date().toISOString(),
-        status: 'SENDING',
-      };
-
-      setMessages((prev) => [...prev, optimisticMsg]);
-
-      // Upload audio to media storage
-      const uploadedFile = await mediaService.uploadMedia(voiceFile, 'chats');
-      const serverAudioUrl = uploadedFile?.fileUrl || localAudioUrl;
-
-      // Send via chatService REST
-      const res = await chatService.sendFileMessage(conversationId, serverAudioUrl, voiceFileName, 'AUDIO');
-      const actualId = res && (res.messageId || res.id) ? String(res.messageId || res.id) : null;
-
-      setMessages((prev) => {
-        if (actualId && prev.some((m) => m.id === actualId)) {
-          return prev.filter((m) => m.id !== tempId);
-        }
-        return prev.map((m) => (m.id === tempId ? { ...m, id: actualId || m.id, mediaUrl: serverAudioUrl, status: 'SENT' } : m));
-      });
-
-      toast.showSuccess('Đã gửi tin nhắn thoại!');
-    } catch (err: any) {
-      toast.showError('Gửi tin nhắn thoại thất bại: ' + (err.response?.data?.message || err.message));
-      setMessages((prev) => prev.filter((m) => m.id !== tempId));
-    } finally {
-      setUploading(false);
-    }
+    const voiceFile = new File([audioBlob], `voice_${Date.now()}.webm`, { type: audioBlob.type || 'audio/webm' });
+    chatUploads.enqueue({ userId: String(user.id), conversationId, file: voiceFile, kind: 'AUDIO' });
   };
 
   const handleEditMessage = async (messageId: string, newContent: string) => {
@@ -838,7 +802,7 @@ export const useChatBoxData = ({ friend }: UseChatBoxDataProps) => {
     isMinimized,
     setIsMinimized,
     loading,
-    uploading,
+    uploading: false,
     conversationId,
     groupDetail,
     partnerProfile,

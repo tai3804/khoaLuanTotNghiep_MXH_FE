@@ -4,6 +4,7 @@ import { MoreHorizontal, Undo2, Edit2, Trash2, Check, CheckCheck, Forward } from
 import { UserAvatar } from '../../common/UserAvatar';
 import { Message } from './useChatBoxData';
 import { ChatFileAttachment } from './ChatFileAttachment';
+import { UploadIndicator } from './UploadIndicator';
 import { ChatInlineEditor } from './ChatInlineEditor';
 import { ChatSharedPostCard } from './ChatSharedPostCard';
 import { VoiceMessagePlayer } from './VoiceMessagePlayer';
@@ -23,34 +24,6 @@ interface ChatMessageBubbleProps {
   onForward?: (msg: Message) => void;
   onMediaLoad?: () => void;
 }
-
-/** Lớp phủ khi ảnh/video đang được tải lên và xử lý. */
-const UploadOverlay: React.FC<{ progress: number; isEn: boolean }> = ({ progress, isEn }) => {
-  const r = 15;
-  const c = 2 * Math.PI * r;
-  return (
-    <div className="absolute inset-0 rounded-2xl bg-black/35 flex flex-col items-center justify-center gap-1 text-white pointer-events-none">
-      <svg viewBox="0 0 36 36" className="w-9 h-9 -rotate-90">
-        <circle cx="18" cy="18" r={r} fill="none" stroke="rgba(255,255,255,.35)" strokeWidth="3" />
-        <circle
-          cx="18"
-          cy="18"
-          r={r}
-          fill="none"
-          stroke="white"
-          strokeWidth="3"
-          strokeLinecap="round"
-          strokeDasharray={c}
-          strokeDashoffset={c * (1 - Math.max(0.04, progress / 100))}
-          className="transition-[stroke-dashoffset] duration-200"
-        />
-      </svg>
-      <span className="text-[10px] font-semibold drop-shadow">
-        {isEn ? 'Processing…' : 'Đang xử lý…'}
-      </span>
-    </div>
-  );
-};
 
 const POST_URL_REGEX = /(?:https?:\/\/[^\s/]+)?\/posts?\/([a-zA-Z0-9_-]+)/;
 
@@ -124,7 +97,7 @@ export const ChatMessageBubble: React.FC<ChatMessageBubbleProps> = ({
   const fileName = attachmentName(msg);
   // Đang tải lên: hiển thị ngay bản xem trước trên máy, kèm tiến độ "Đang xử lý"
   const displayUrl = msg.previewUrl || mediaUrl;
-  const processing = msg.uploadProgress !== undefined;
+  const processing = Boolean(msg.uploadId);
 
   // Menu hiển thị bằng position: fixed trong portal để không bị khung cuộn của danh sách tin nhắn cắt mất
   const MENU_WIDTH = 176;
@@ -220,7 +193,10 @@ export const ChatMessageBubble: React.FC<ChatMessageBubbleProps> = ({
           </div>
         ) : isAudio ? (
           /* Voice Audio Message Player */
-          <VoiceMessagePlayer audioUrl={mediaUrl || msg.text} isMe={isMe} />
+          <div className="flex flex-col min-w-0">
+            <VoiceMessagePlayer audioUrl={displayUrl || msg.text} isMe={isMe} />
+            {processing && <UploadIndicator uploadId={msg.uploadId!} variant="bar" />}
+          </div>
         ) : isImage ? (
           <div className="relative overflow-hidden rounded-2xl border border-gray-200/70 dark:border-gray-700/70 shadow-xs max-w-full my-0.5 bg-black/5 dark:bg-white/5">
             <img
@@ -234,7 +210,7 @@ export const ChatMessageBubble: React.FC<ChatMessageBubbleProps> = ({
               onClick={() => !processing && window.open(mediaUrl, '_blank')}
               title={processing ? undefined : isEn ? 'Click to view original image' : 'Bấm để xem ảnh gốc'}
             />
-            {processing && <UploadOverlay progress={msg.uploadProgress!} isEn={isEn} />}
+            {processing && <UploadIndicator uploadId={msg.uploadId!} variant="overlay" />}
           </div>
         ) : isVideo ? (
           <div className="relative my-0.5">
@@ -245,7 +221,7 @@ export const ChatMessageBubble: React.FC<ChatMessageBubbleProps> = ({
               onLoadedData={onMediaLoad}
               className="max-w-full max-h-52 rounded-2xl border border-gray-200 dark:border-[#393a3b] shadow-xs block"
             />
-            {processing && <UploadOverlay progress={msg.uploadProgress!} isEn={isEn} />}
+            {processing && <UploadIndicator uploadId={msg.uploadId!} variant="overlay" />}
           </div>
         ) : isFile ? (
           <ChatFileAttachment
@@ -253,7 +229,7 @@ export const ChatMessageBubble: React.FC<ChatMessageBubbleProps> = ({
             fileName={fileName}
             fileSize={msg.fileSize}
             isMe={isMe}
-            progress={msg.uploadProgress}
+            uploadId={msg.uploadId}
           />
         ) : isSolelyPostUrl ? (
           /* Pure Shared Post (No outer speech bubble, direct rich card) */
