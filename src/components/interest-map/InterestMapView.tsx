@@ -3,7 +3,6 @@ import { Loader2 } from 'lucide-react';
 import { useInterestMap } from './useInterestMap';
 import { InterestStats } from './InterestStats';
 import { InterestMapCard } from './InterestMapCard';
-import { VectorCard } from './VectorCard';
 import { TopicInterestList } from './TopicInterestList';
 import { RecommendationList } from './RecommendationList';
 import { ActivityList } from './ActivityList';
@@ -11,7 +10,7 @@ import { Card } from './ui';
 
 /**
  * Trang "Sơ đồ phân tích xu hướng cá nhân": tải dữ liệu một lần khi vào trang rồi ghép các khung:
- * số liệu tổng quan → sơ đồ → các chiều của vector → chủ đề quan tâm + bài sẽ ưu tiên → các tương tác gần nhất.
+ * số liệu tổng quan → sơ đồ → chủ đề quan tâm + bài sẽ ưu tiên → các tương tác gần nhất.
  */
 export const InterestMapView: React.FC = () => {
   const { data, loading, error } = useInterestMap();
@@ -41,7 +40,6 @@ export const InterestMapView: React.FC = () => {
     <div className="space-y-4">
       <InterestStats data={data} />
       <InterestMapCard data={data} highlightTopic={highlightTopic} />
-      <VectorCard vector={data.vector} dimensions={data.dimensions} />
       <div className="grid gap-4 lg:grid-cols-2">
         <TopicInterestList topics={data.topics} hasProfile={data.hasProfile} onHighlight={setHighlightTopic} />
         <RecommendationList items={data.recommendations} />
