@@ -10,19 +10,28 @@ import { TimeAgo } from '../../common/TimeAgo';
 import { RichContentRenderer } from '../../common/RichContentRenderer';
 import { useMentionSuggestions, MentionDropdown } from '../../common/mention-autocomplete';
 import { EmojiPickerPopover } from '../../common/EmojiPickerPopover';
+import { COMMENTS_PREVIEW_COUNT } from './usePostCardData';
+
+/** Nút chữ trong luồng bình luận: đủ lớn để chạm trên điện thoại, có viền focus khi dùng bàn phím. */
+const THREAD_LINK_CLASS =
+  'inline-flex items-center gap-1.5 min-h-11 sm:min-h-8 px-1 rounded text-[11px] sm:text-xs font-semibold cursor-pointer ' +
+  'hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2d88ff] disabled:cursor-wait disabled:opacity-70';
 
 interface PostCardCommentsPreviewProps {
   displayedComments: Comment[];
   allComments?: Comment[];
-  rootCommentsCount?: number;
-  totalComments: number;
+  /** Còn bình luận gốc chưa hiện (đã nạp hoặc chưa nạp). */
+  hasMoreComments: boolean;
+  loadingMoreComments: boolean;
+  /** Nạp thêm và mở thêm một đợt bình luận ngay tại thẻ bài viết. */
+  onShowMoreComments: () => void | Promise<void>;
+  onCollapseComments: () => void;
   user: any;
   isAuthenticated: boolean;
   openLoginModal: () => void;
   inlineCommentText: string;
   setInlineCommentText: (text: string) => void;
   handleInlineCommentSubmit: (e: React.FormEvent, parentCommentId?: string) => Promise<boolean | void> | void;
-  setShowCommentModal: (val: boolean) => void;
   onViewProfile?: (userId: string) => void;
   t: (key: string) => string;
   language: string;
@@ -31,15 +40,16 @@ interface PostCardCommentsPreviewProps {
 export const PostCardCommentsPreview: React.FC<PostCardCommentsPreviewProps> = ({
   displayedComments,
   allComments = [],
-  rootCommentsCount,
-  totalComments,
+  hasMoreComments,
+  loadingMoreComments,
+  onShowMoreComments,
+  onCollapseComments,
   user,
   isAuthenticated,
   openLoginModal,
   inlineCommentText,
   setInlineCommentText,
   handleInlineCommentSubmit,
-  setShowCommentModal,
   onViewProfile,
   t,
   language,
@@ -50,6 +60,16 @@ export const PostCardCommentsPreview: React.FC<PostCardCommentsPreviewProps> = (
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [cursorPos, setCursorPos] = useState<number | null>(null);
   const [replyingTo, setReplyingTo] = useState<{ id: string; authorName: string } | null>(null);
+  // Bình luận gốc nào đang mở hết phản hồi (mặc định chỉ hiện phản hồi đầu tiên, như Facebook)
+  const [expandedReplies, setExpandedReplies] = useState<Set<string>>(() => new Set());
+
+  const setRepliesExpanded = (commentId: string, expanded: boolean) =>
+    setExpandedReplies((prev) => {
+      const next = new Set(prev);
+      if (expanded) next.add(commentId);
+      else next.delete(commentId);
+      return next;
+    });
 
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -122,14 +142,16 @@ export const PostCardCommentsPreview: React.FC<PostCardCommentsPreviewProps> = (
     setReplyingTo(null);
     setShowEmojiPicker(false);
     // Bị từ chối: chữ đã được trả lại ô soạn, giữ luôn đích trả lời để gửi lại không biến thành bình luận gốc
-    if ((await pending) === false) setReplyingTo((current) => current ?? replyTarget);
+    if ((await pending) === false) {
+      setReplyingTo((current) => current ?? replyTarget);
+    } else if (replyTarget) {
+      // Phản hồi vừa gửi nằm cuối chuỗi: mở hết chuỗi để người gửi thấy ngay phản hồi của mình
+      setRepliesExpanded(replyTarget.id, true);
+    }
   };
 
   const currentUid = String(user?.id || user?.userId || '').toLowerCase().trim();
-
-  const totalRoot = rootCommentsCount !== undefined ? rootCommentsCount : displayedComments.length;
-  const hasMoreRootComments = totalRoot > displayedComments.length;
-  const remainingRootCount = Math.max(0, totalRoot - displayedComments.length);
+  const canCollapse = displayedComments.length > COMMENTS_PREVIEW_COUNT;
 
   const toast = useToast();
 
@@ -176,8 +198,9 @@ export const PostCardCommentsPreview: React.FC<PostCardCommentsPreviewProps> = (
             const replies = allComments.filter(
               (r) => r.parentCommentId && String(r.parentCommentId) === String(comment.id)
             );
-            const firstReply = replies.length > 0 ? replies[0] : null;
-            const remainingRepliesCount = Math.max(0, replies.length - 1);
+            const repliesExpanded = expandedReplies.has(comment.id);
+            const visibleReplies = repliesExpanded ? replies : replies.slice(0, 1);
+            const hiddenRepliesCount = Math.max(0, replies.length - 1);
 
             return (
               <div key={comment.id} className="space-y-2">
@@ -230,103 +253,133 @@ export const PostCardCommentsPreview: React.FC<PostCardCommentsPreviewProps> = (
                   </div>
                 </div>
 
-                {/* 1 Nested Reply (if any exists) */}
-                {firstReply && (() => {
-                  const rUid = String(firstReply.userId || (firstReply as any)?.authorId || '').toLowerCase().trim();
-                  const isReplyOwner = Boolean(
-                    user && currentUid && rUid && currentUid !== 'me' && rUid !== 'me' && currentUid === rUid
-                  );
-                  const rName = isReplyOwner && user?.fullName ? user.fullName : firstReply.authorName || 'Thành viên';
-                  const rAvatar = isReplyOwner && user?.avatar ? user.avatar : firstReply.authorAvatar;
+                {/* Phản hồi: mặc định hiện phản hồi đầu tiên, "Xem thêm N phản hồi" mở hết ngay tại chỗ (như Facebook) */}
+                {visibleReplies.length > 0 && (
+                  <div className="ml-9 pl-3 border-l-2 border-gray-200 dark:border-[#393a3b] space-y-1.5 mt-1.5">
+                    {visibleReplies.map((reply) => {
+                      const rUid = String(reply.userId || (reply as any)?.authorId || '').toLowerCase().trim();
+                      const isReplyOwner = Boolean(
+                        user && currentUid && rUid && currentUid !== 'me' && rUid !== 'me' && currentUid === rUid
+                      );
+                      const rName = isReplyOwner && user?.fullName ? user.fullName : reply.authorName || 'Thành viên';
+                      const rAvatar = isReplyOwner && user?.avatar ? user.avatar : reply.authorAvatar;
 
-                  return (
-                    <div className="ml-9 pl-3 border-l-2 border-gray-200 dark:border-[#393a3b] space-y-1.5 mt-1.5">
-                      <div className="flex space-x-2 items-start">
-                        <div
-                          onClick={() => {
-                            if (onViewProfile && firstReply.userId) onViewProfile(firstReply.userId);
-                          }}
-                          className="cursor-pointer shrink-0"
-                        >
-                          <UserAvatar src={rAvatar} alt={rName} size="sm" className="w-6.5 h-6.5 rounded-full" />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <div className="bg-gray-100 dark:bg-[#3a3b3c] p-2 px-3 rounded-2xl inline-block max-w-full">
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              <h6
-                                onClick={() => {
-                                  if (onViewProfile && firstReply.userId) onViewProfile(firstReply.userId);
-                                }}
-                                className="font-bold text-xs text-gray-900 dark:text-[#e4e6eb] cursor-pointer hover:underline"
+                      return (
+                        <div key={reply.id} className="flex space-x-2 items-start">
+                          <div
+                            onClick={() => {
+                              if (onViewProfile && reply.userId) onViewProfile(reply.userId);
+                            }}
+                            className="cursor-pointer shrink-0"
+                          >
+                            <UserAvatar src={rAvatar} alt={rName} size="sm" className="w-6.5 h-6.5 rounded-full" />
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <div className="bg-gray-100 dark:bg-[#3a3b3c] p-2 px-3 rounded-2xl inline-block max-w-full">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <h6
+                                  onClick={() => {
+                                    if (onViewProfile && reply.userId) onViewProfile(reply.userId);
+                                  }}
+                                  className="font-bold text-xs text-gray-900 dark:text-[#e4e6eb] cursor-pointer hover:underline"
+                                >
+                                  {rName}
+                                </h6>
+                                {reply.isTopFan && <TopFanBadge size="sm" />}
+                              </div>
+                              <div className="text-xs text-gray-800 dark:text-[#e4e6eb] mt-0.5 leading-relaxed break-words whitespace-pre-wrap">
+                                <RichContentRenderer content={reply.content} onMentionClick={onViewProfile} />
+                              </div>
+                            </div>
+                            <div className="flex items-center space-x-2.5 text-[10px] text-gray-500 dark:text-[#b0b3b8] mt-0.5 ml-2 font-semibold">
+                              <button type="button" className="hover:underline hover:text-[#2d88ff] cursor-pointer">
+                                {t('like') || 'Thích'}
+                              </button>
+                              <span>•</span>
+                              <button
+                                type="button"
+                                onClick={() => handleStartInlineReply(reply.parentCommentId || reply.id, rName)}
+                                className="hover:underline hover:text-[#2d88ff] cursor-pointer"
                               >
-                                {rName}
-                              </h6>
-                              {firstReply.isTopFan && <TopFanBadge size="sm" />}
+                                {language === 'en' ? 'Reply' : 'Phản hồi'}
+                              </button>
+                              <span>•</span>
+                              <TimeAgo iso={reply.createdAtRaw} fallback={reply.createdAt} />
                             </div>
-                            <div className="text-xs text-gray-800 dark:text-[#e4e6eb] mt-0.5 leading-relaxed break-words whitespace-pre-wrap">
-                              <RichContentRenderer
-                                content={firstReply.content}
-                                onMentionClick={onViewProfile}
-                              />
-                            </div>
-                          </div>
-                          <div className="flex items-center space-x-2.5 text-[10px] text-gray-500 dark:text-[#b0b3b8] mt-0.5 ml-2 font-semibold">
-                            <button type="button" className="hover:underline hover:text-[#2d88ff] cursor-pointer">
-                              {t('like') || 'Thích'}
-                            </button>
-                            <span>•</span>
-                            <button
-                              type="button"
-                              onClick={() => handleStartInlineReply(firstReply.parentCommentId || firstReply.id, rName)}
-                              className="hover:underline hover:text-[#2d88ff] cursor-pointer"
-                            >
-                              {language === 'en' ? 'Reply' : 'Phản hồi'}
-                            </button>
-                            <span>•</span>
-                            <TimeAgo iso={firstReply.createdAtRaw} fallback={firstReply.createdAt} />
                           </div>
                         </div>
-                      </div>
+                      );
+                    })}
 
-                      {/* If more than 1 reply, show "Xem thêm X phản hồi..." */}
-                      {remainingRepliesCount > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => setShowCommentModal(true)}
-                          className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer flex items-center gap-1.5 ml-2 pt-0.5"
-                        >
-                          <CornerDownRight className="w-3 h-3 rotate-180" />
-                          <span>
-                            {language === 'en'
-                              ? `View ${remainingRepliesCount} more ${remainingRepliesCount === 1 ? 'reply' : 'replies'}...`
-                              : `Xem thêm ${remainingRepliesCount} phản hồi...`}
-                          </span>
-                        </button>
-                      )}
-                    </div>
-                  );
-                })()}
+                    {hiddenRepliesCount > 0 && (
+                      <button
+                        type="button"
+                        aria-expanded={repliesExpanded}
+                        onClick={() => setRepliesExpanded(comment.id, !repliesExpanded)}
+                        className={`${THREAD_LINK_CLASS} text-blue-600 dark:text-blue-400 ml-1`}
+                      >
+                        <CornerDownRight
+                          className={`w-3 h-3 transition-transform motion-reduce:transition-none ${repliesExpanded ? '-rotate-90' : 'rotate-180'}`}
+                          aria-hidden="true"
+                        />
+                        <span>
+                          {repliesExpanded
+                            ? language === 'en'
+                              ? 'Hide replies'
+                              : 'Ẩn phản hồi'
+                            : language === 'en'
+                            ? `View ${hiddenRepliesCount} more ${hiddenRepliesCount === 1 ? 'reply' : 'replies'}`
+                            : `Xem thêm ${hiddenRepliesCount} phản hồi`}
+                        </span>
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             );
           })}
         </div>
       )}
 
-      {/* View All / More Root Comments button */}
-      {(hasMoreRootComments || totalComments > displayedComments.length) && (
-        <button
-          type="button"
-          onClick={() => setShowCommentModal(true)}
-          className="text-xs font-semibold text-gray-500 dark:text-[#b0b3b8] hover:underline cursor-pointer pl-1 py-1 block"
-        >
-          {hasMoreRootComments
-            ? language === 'en'
-              ? `View ${remainingRootCount} more comments (Total: ${totalComments})...`
-              : `Xem thêm ${remainingRootCount} bình luận khác (Tổng: ${totalComments})...`
-            : language === 'en'
-            ? `View all ${totalComments} comments...`
-            : `Xem tất cả ${totalComments} bình luận...`}
-        </button>
+      {/* Xem thêm bình luận: mở rộng ngay tại thẻ bài viết theo từng đợt, không phải mở modal */}
+      {(hasMoreComments || canCollapse) && (
+        <div className="flex items-center justify-between gap-2" aria-busy={loadingMoreComments}>
+          {hasMoreComments ? (
+            <button
+              type="button"
+              onClick={() => void onShowMoreComments()}
+              disabled={loadingMoreComments}
+              className={`${THREAD_LINK_CLASS} text-gray-500 dark:text-[#b0b3b8] hover:text-gray-700 dark:hover:text-white`}
+            >
+              {loadingMoreComments && (
+                <span
+                  className="w-3.5 h-3.5 border-2 border-current border-t-transparent rounded-full animate-spin motion-reduce:animate-none"
+                  aria-hidden="true"
+                />
+              )}
+              <span>
+                {loadingMoreComments
+                  ? language === 'en'
+                    ? 'Loading comments...'
+                    : 'Đang tải bình luận...'
+                  : language === 'en'
+                  ? 'View more comments'
+                  : 'Xem thêm bình luận'}
+              </span>
+            </button>
+          ) : (
+            <span />
+          )}
+          {canCollapse && (
+            <button
+              type="button"
+              onClick={onCollapseComments}
+              className={`${THREAD_LINK_CLASS} text-gray-500 dark:text-[#b0b3b8] hover:text-gray-700 dark:hover:text-white`}
+            >
+              {language === 'en' ? 'Show fewer comments' : 'Ẩn bớt bình luận'}
+            </button>
+          )}
+        </div>
       )}
 
       {/* AI Smart Quick Reply Chips */}
