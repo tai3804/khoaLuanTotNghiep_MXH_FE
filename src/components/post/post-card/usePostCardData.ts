@@ -15,7 +15,42 @@ interface UsePostCardDataProps {
   onDeletePost?: (postId: string) => void;
 }
 
-const userReactionsMemoryCache: Record<string, Record<string, { liked: boolean; reaction: string }>> = {};
+/**
+ * Cảm xúc mà chính người dùng vừa thả/gỡ trên từng bài, kèm thời điểm. Danh sách bài (state của trang) không được cập nhật khi
+ * thả cảm xúc, nên quay lại trang đó thẻ bài sẽ nhận lại dữ liệu cũ; ghi nhớ này dùng khi nó MỚI HƠN lúc dữ liệu được tải
+ * (Post.fetchedAt), còn dữ liệu máy chủ tải sau đó thì luôn thắng.
+ */
+interface StoredReaction {
+  liked: boolean;
+  reaction: string;
+  likesCount: number;
+  activeReactions: string[];
+  at: number;
+}
+const userReactionsMemoryCache: Record<string, Record<string, StoredReaction>> = {};
+
+const getStoredReaction = (postId: string, userId?: string): StoredReaction | null =>
+  userReactionsMemoryCache[userId || 'guest']?.[postId] || null;
+
+const setStoredReaction = (
+  postId: string,
+  liked: boolean,
+  reaction: string,
+  userId: string | undefined,
+  likesCount: number,
+  activeReactions: string[],
+) => {
+  const userKey = userId || 'guest';
+  if (!userReactionsMemoryCache[userKey]) userReactionsMemoryCache[userKey] = {};
+  // Gỡ cảm xúc cũng phải nhớ (liked=false): nếu không, dữ liệu cũ vẫn báo "đã thích" khi quay lại
+  userReactionsMemoryCache[userKey][postId] = { liked, reaction, likesCount, activeReactions, at: Date.now() };
+};
+
+/** Ghi nhớ cục bộ của người dùng này cho bài, chỉ khi mới hơn dữ liệu đang cầm. */
+const newerLocalReaction = (post: { id: string; fetchedAt?: number }, userId?: string): StoredReaction | null => {
+  const local = getStoredReaction(post.id, userId);
+  return local && local.at > (post.fetchedAt ?? 0) ? local : null;
+};
 
 /** Số bình luận gốc hiện sẵn dưới bài viết, và số bình luận mở thêm mỗi lần bấm "Xem thêm bình luận". */
 export const COMMENTS_PREVIEW_COUNT = 3;
@@ -29,12 +64,13 @@ export const usePostCardData = ({ post, onDeletePost }: UsePostCardDataProps) =>
   // Cảm xúc, trạng thái đã lưu và bình luận chỉ được nạp khi thẻ sắp vào màn hình (tránh hàng chục request ngay khi mở trang)
   const [cardRef, nearViewport] = useNearViewport<HTMLDivElement>();
 
-  const [liked, setLiked] = useState<boolean>(post.isLiked || false);
-  const [likesCount, setLikesCount] = useState<number>(post.likesCount ?? 0);
+  // Thao tác cảm xúc của chính mình mới hơn dữ liệu bài đang cầm (vd quay lại trang): dùng ngay từ lần vẽ đầu, không nháy trạng thái cũ
+  const [liked, setLiked] = useState<boolean>(() => newerLocalReaction(post, user?.id)?.liked ?? (post.isLiked || false));
+  const [likesCount, setLikesCount] = useState<number>(() => newerLocalReaction(post, user?.id)?.likesCount ?? (post.likesCount ?? 0));
   const [commentsCount, setCommentsCount] = useState<number>(post.commentsCount ?? 0);
   const [sharesCount, setSharesCount] = useState<number>(post.sharesCount ?? 0);
-  const [reaction, setReaction] = useState<string>('👍');
-  const [activeReactions, setActiveReactions] = useState<string[]>([]);
+  const [reaction, setReaction] = useState<string>(() => newerLocalReaction(post, user?.id)?.reaction ?? '👍');
+  const [activeReactions, setActiveReactions] = useState<string[]>(() => newerLocalReaction(post, user?.id)?.activeReactions ?? []);
   const [showReactionsMenu, setShowReactionsMenu] = useState<boolean>(false);
   const [saved, setSaved] = useState<boolean>(Boolean(post.isSaved));
   const [comments, setComments] = useState<Comment[]>(post.comments || []);
@@ -154,25 +190,6 @@ export const usePostCardData = ({ post, onDeletePost }: UsePostCardDataProps) =>
     }
   }, [post.userId, post.authorName, post.authorAvatar, user]);
 
-  const getStoredReaction = (postId: string, userId?: string) => {
-    const userKey = userId || 'guest';
-    return userReactionsMemoryCache[userKey]?.[postId] || null;
-  };
-
-  const setStoredReaction = (postId: string, isLiked: boolean, emoji: string, userId?: string) => {
-    const userKey = userId || 'guest';
-    if (!userReactionsMemoryCache[userKey]) {
-      userReactionsMemoryCache[userKey] = {};
-    }
-    if (isLiked) {
-      userReactionsMemoryCache[userKey][postId] = { liked: true, reaction: emoji };
-    } else {
-      delete userReactionsMemoryCache[userKey][postId];
-    }
-    // Clean up legacy localStorage item if exists
-    try { localStorage.removeItem(`user_reactions_${userKey}`); } catch {}
-  };
-
   const reactionTypeToEmoji: Record<string, string> = {
     LIKE: '👍',
     LOVE: '❤️',
@@ -193,6 +210,17 @@ export const usePostCardData = ({ post, onDeletePost }: UsePostCardDataProps) =>
   const reactionsList = ['👍', '❤️', '😆', '😮', '😢', '😡'];
 
   useEffect(() => {
+    // 0. Người dùng vừa thả/gỡ cảm xúc trên bài này SAU lúc dữ liệu bài được tải (vd rời trang rồi quay lại, danh sách vẫn là bản cũ):
+    //    thao tác của họ là sự thật mới nhất. Dữ liệu máy chủ tải sau đó (fetchedAt mới hơn) thì thắng.
+    const local = newerLocalReaction(post, user?.id);
+    if (local) {
+      setLiked(local.liked);
+      setReaction(local.reaction);
+      setLikesCount(local.likesCount);
+      setActiveReactions(local.activeReactions);
+      return;
+    }
+
     // 1. Dùng luôn dữ liệu phản hồi All-in-One từ backend nếu có
     if (post.myReaction) {
       setLiked(true);
@@ -201,13 +229,7 @@ export const usePostCardData = ({ post, onDeletePost }: UsePostCardDataProps) =>
     } else if (post.isLiked) {
       setLiked(true);
     } else {
-      const local = getStoredReaction(post.id, user?.id);
-      if (local) {
-        setLiked(local.liked);
-        if (local.reaction) setReaction(local.reaction);
-      } else {
-        setLiked(false);
-      }
+      setLiked(false);
     }
 
     if (Array.isArray(post.topReactionTypes) && post.topReactionTypes.length > 0) {
@@ -242,16 +264,14 @@ export const usePostCardData = ({ post, onDeletePost }: UsePostCardDataProps) =>
             setLiked(true);
             const emoji = reactionTypeToEmoji[myReaction.type] || '👍';
             setReaction(emoji);
-            setStoredReaction(post.id, true, emoji, user?.id);
             setActiveReactions((prev) => Array.from(new Set([...prev, emoji])));
           } else {
             setLiked(false);
-            setStoredReaction(post.id, false, '👍', user?.id);
           }
         })
         .catch(() => {});
     }
-  }, [post.id, user?.id, isAuthenticated, post.isLiked, post.likesCount, post.myReaction, post.topReactionTypes, nearViewport]);
+  }, [post.id, user?.id, isAuthenticated, post.isLiked, post.likesCount, post.myReaction, post.topReactionTypes, post.fetchedAt, nearViewport]);
 
   useEffect(() => {
     if (post.isSaved !== undefined) {
@@ -415,7 +435,12 @@ export const usePostCardData = ({ post, onDeletePost }: UsePostCardDataProps) =>
     const onEvent = (evt: PostRealtimeEvent) => {
       if (evt.event === 'REACTION_CHANGED') {
         // Người khác thả/bỏ cảm xúc: cập nhật số đếm. Thao tác của chính mình đã được áp dụng ngay khi bấm.
-        if (typeof evt.likesCount === 'number' && evt.authorId !== user?.id) setLikesCount(evt.likesCount);
+        if (typeof evt.likesCount === 'number' && evt.authorId !== user?.id) {
+          setLikesCount(evt.likesCount);
+          // Ghi nhớ cảm xúc cục bộ (nếu có) giữ số đếm mới nhất, kẻo quay lại trang lại hiện số cũ
+          const stored = getStoredReaction(post.id, user?.id);
+          if (stored) stored.likesCount = evt.likesCount;
+        }
         return;
       }
       if (typeof evt.commentCount === 'number') setCommentsCount(evt.commentCount);
@@ -464,14 +489,14 @@ export const usePostCardData = ({ post, onDeletePost }: UsePostCardDataProps) =>
       return;
     }
     const nextLiked = !liked;
+    const nextCount = Math.max(0, likesCount + (nextLiked ? 1 : -1));
+    const nextActive = nextLiked
+      ? Array.from(new Set([...activeReactions, reaction]))
+      : activeReactions.filter((r) => r !== reaction);
     setLiked(nextLiked);
-    setLikesCount((prev) => (nextLiked ? prev + 1 : Math.max(0, prev - 1)));
-    setStoredReaction(post.id, nextLiked, reaction, user?.id);
-    if (nextLiked) {
-      setActiveReactions((prev) => Array.from(new Set([...prev, reaction])));
-    } else {
-      setActiveReactions((prev) => prev.filter((r) => r !== reaction));
-    }
+    setLikesCount(nextCount);
+    setActiveReactions(nextActive);
+    setStoredReaction(post.id, nextLiked, reaction, user?.id, nextCount, nextActive);
     const type = reactionsMap[reaction] || 'LIKE';
     try {
       if (nextLiked) {
@@ -494,17 +519,15 @@ export const usePostCardData = ({ post, onDeletePost }: UsePostCardDataProps) =>
       return;
     }
     const prevReaction = reaction;
+    const nextCount = liked ? likesCount : likesCount + 1;
+    // Đổi cảm xúc: bỏ biểu tượng cũ của chính mình khỏi tóm tắt; chưa thả gì thì 👍 mặc định không phải của mình nên giữ nguyên
+    const nextActive = Array.from(new Set([...(liked ? activeReactions.filter((r) => r !== prevReaction) : activeReactions), reactEmoji]));
     setReaction(reactEmoji);
     setShowReactionsMenu(false);
-    if (!liked) {
-      setLiked(true);
-      setLikesCount((prev) => prev + 1);
-    }
-    setStoredReaction(post.id, true, reactEmoji, user?.id);
-    setActiveReactions((prev) => {
-      const filtered = prev.filter((r) => r !== prevReaction);
-      return Array.from(new Set([...filtered, reactEmoji]));
-    });
+    setLiked(true);
+    setLikesCount(nextCount);
+    setActiveReactions(nextActive);
+    setStoredReaction(post.id, true, reactEmoji, user?.id, nextCount, nextActive);
     const type = reactionsMap[reactEmoji] || 'LIKE';
     try {
       await postService.reactPost(post.id, type);
