@@ -46,7 +46,8 @@ export const warmPages = (userId: string, opts: { professional: boolean }) => {
   preloadChunks();
 
   void quiet(async () => {
-    const res = await postService.getWatchFeed(1, 10, null);
+    // unseenOnly = true: cùng loại dữ liệu với trang Video, kẻo hiện lại video đã xem ngay khi mở trang
+    const res = await postService.getWatchFeed(1, 10, null, true);
     if (res.posts.length > 0) rememberPrefetch('watch', res);
   });
   void quiet(async () => rememberPrefetch('saved', await postService.getSavedPosts(1, 15)));
