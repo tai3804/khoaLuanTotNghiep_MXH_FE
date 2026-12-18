@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Post } from '../../../types';
 import { CommentModal } from '../comment-modal';
 import { ShareModal } from '../ShareModal';
@@ -29,9 +30,15 @@ export interface PostCardProps {
 export const PostCard: React.FC<PostCardProps> = ({
   post,
   onDeletePost,
-  onViewProfile,
+  onViewProfile: onViewProfileProp,
   onPostUpdated,
 }) => {
+  const navigate = useNavigate();
+  // Nơi dùng thẻ không truyền onViewProfile (trang cá nhân, nhóm, hashtag) vẫn phải mở được hồ sơ
+  const onViewProfile = onViewProfileProp ?? ((userId: string) => {
+    navigate(userId === 'me' ? '/profile' : `/profile/${userId}`);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
   const data = usePostCardData({ post, onDeletePost });
   const currentPost = data.currentPost || post;
   

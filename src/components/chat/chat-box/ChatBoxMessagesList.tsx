@@ -5,6 +5,7 @@ import { Message } from './useChatBoxData';
 import { UserAvatar } from '../../common/UserAvatar';
 import { ChatMessageBubble } from './ChatMessageBubble';
 import { useLanguage } from '../../../context/LanguageContext';
+import { ProfileLink } from '../../common/ProfileLink';
 
 interface ChatBoxMessagesListProps {
   friend: ChatUser;
@@ -134,7 +135,9 @@ export const ChatBoxMessagesList: React.FC<ChatBoxMessagesListProps> = ({
           </div>
         ) : messages.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-full text-center p-4">
-            <UserAvatar src={friend.avatar} alt={friend.name} size="md" />
+            <ProfileLink userId={friend.isGroup ? undefined : friend.userId || friend.id}>
+              <UserAvatar src={friend.avatar} alt={friend.name} size="md" />
+            </ProfileLink>
             <p className="text-xs font-semibold mt-2.5 text-gray-800 dark:text-[#e4e6eb]">{friend.name}</p>
             <p className="text-[11px] text-gray-400 dark:text-[#b0b3b8] mt-1">
               {t('chat.emptyConversation', 'Chưa có tin nhắn nào trong cuộc trò chuyện này.')}

@@ -39,6 +39,7 @@ import { userService } from '../services/userService';
 import { useToast } from '../context/ToastContext';
 import { useAuth, rolesFromToken } from '../context/AuthContext';
 import { Post } from '../types';
+import { ProfileLink } from '../components/common/ProfileLink';
 
 interface ModeratorPageProps {
   activeSidebarFilter?: string;
@@ -1165,11 +1166,13 @@ export const ModeratorPage: React.FC<ModeratorPageProps> = (props) => {
                   <div className="mt-3 space-y-3 rounded-xl bg-gray-50 p-4 dark:bg-[#1a1b1d]">
                     <div className="flex items-center gap-3">
                       {postsMap[selected.targetId]?.authorAvatar ? (
-                        <img
-                          src={postsMap[selected.targetId]!.authorAvatar}
-                          alt=""
-                          className="h-9 w-9 rounded-full object-cover ring-2 ring-blue-500/20"
-                        />
+                        <ProfileLink userId={postsMap[selected.targetId]?.userId}>
+                          <img
+                            src={postsMap[selected.targetId]!.authorAvatar}
+                            alt=""
+                            className="h-9 w-9 rounded-full object-cover ring-2 ring-blue-500/20"
+                          />
+                        </ProfileLink>
                       ) : (
                         <div className="flex h-9 w-9 items-center justify-center rounded-full bg-blue-600 text-xs font-bold text-white shadow-sm">
                           {postsMap[selected.targetId]?.authorName?.[0] || 'U'}
@@ -1683,7 +1686,9 @@ const LogCard: React.FC<{
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 {post.authorAvatar ? (
-                  <img src={post.authorAvatar} alt="" className="h-6 w-6 rounded-full object-cover ring-1 ring-gray-200 dark:ring-gray-700" />
+                  <ProfileLink userId={post.userId}>
+                    <img src={post.authorAvatar} alt="" className="h-6 w-6 rounded-full object-cover ring-1 ring-gray-200 dark:ring-gray-700" />
+                  </ProfileLink>
                 ) : (
                   <div className="flex h-6 w-6 items-center justify-center rounded-full bg-blue-600 text-[10px] font-bold text-white">
                     {post.authorName?.[0] || 'U'}
@@ -1841,11 +1846,13 @@ const AppealsPanel: React.FC<{
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5">
                   {author.avatarUrl ? (
-                    <img
-                      src={author.avatarUrl}
-                      alt=""
-                      className="h-10 w-10 rounded-full object-cover ring-2 ring-amber-500/20"
-                    />
+                    <ProfileLink userId={appeal.authorId}>
+                      <img
+                        src={author.avatarUrl}
+                        alt=""
+                        className="h-10 w-10 rounded-full object-cover ring-2 ring-amber-500/20"
+                      />
+                    </ProfileLink>
                   ) : (
                     <div className="flex h-10 w-10 items-center justify-center rounded-full bg-amber-500 text-sm font-bold text-white">
                       {author.name[0]?.toUpperCase() || 'U'}

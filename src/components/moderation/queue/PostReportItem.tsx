@@ -16,6 +16,7 @@ import {
   reasonConfig,
   aiCategoryLabels,
 } from '../moderationConstants';
+import { ProfileLink } from '../../common/ProfileLink';
 
 export interface PostReportItemProps {
   report: ModerationReport;
@@ -50,11 +51,13 @@ export const PostReportItem: React.FC<PostReportItemProps> = ({
           {isLoadingPost ? (
             <div className="h-8 w-8 rounded-full bg-gray-200 dark:bg-[#343538] animate-pulse shrink-0" />
           ) : post?.authorAvatar ? (
-            <img
-              src={post.authorAvatar}
-              alt=""
-              className="h-8 w-8 rounded-full object-cover ring-1 ring-gray-200 dark:ring-gray-700 shrink-0"
-            />
+            <ProfileLink userId={post.userId}>
+              <img
+                src={post.authorAvatar}
+                alt=""
+                className="h-8 w-8 rounded-full object-cover ring-1 ring-gray-200 dark:ring-gray-700 shrink-0"
+              />
+            </ProfileLink>
           ) : (
             <div className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-tr from-blue-600 to-indigo-600 text-xs font-bold text-white shrink-0">
               {post?.authorName?.[0] || 'U'}

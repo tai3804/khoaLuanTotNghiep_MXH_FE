@@ -7,6 +7,7 @@ import { UserAvatar } from '../../common/UserAvatar';
 import { TimeAgo } from '../../common/TimeAgo';
 import { isVideo } from '../../post/post-card/PostCardContent';
 import { useLanguage } from '../../../context/LanguageContext';
+import { ProfileLink } from '../../common/ProfileLink';
 
 interface ChatSharedPostCardProps {
   postId: string;
@@ -115,12 +116,14 @@ export const ChatSharedPostCard: React.FC<ChatSharedPostCardProps> = ({ postId, 
       {/* Author & snippet */}
       <div className="p-3 space-y-2">
         <div className="flex items-center space-x-2">
-          <UserAvatar
-            src={post.authorAvatar}
-            alt={post.authorName}
-            size="xs"
-            className="ring-1 ring-black/5 dark:ring-white/10 shrink-0"
-          />
+          <ProfileLink userId={post.userId}>
+            <UserAvatar
+              src={post.authorAvatar}
+              alt={post.authorName}
+              size="xs"
+              className="ring-1 ring-black/5 dark:ring-white/10 shrink-0"
+            />
+          </ProfileLink>
           <div className="min-w-0 flex-1">
             <h5 className="text-xs font-bold text-gray-900 dark:text-[#e4e6eb] truncate leading-tight group-hover:text-[#1877f2] dark:group-hover:text-[#4599ff] transition-colors">
               {post.authorName}

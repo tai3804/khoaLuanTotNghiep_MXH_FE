@@ -7,6 +7,7 @@ import { useToast } from '../../context/ToastContext';
 import { useConfirm } from '../../context/ConfirmContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { UserAvatar } from '../common/UserAvatar';
+import { ProfileLink } from '../common/ProfileLink';
 
 interface GroupInfoModalProps {
   isOpen: boolean;
@@ -416,7 +417,9 @@ export const GroupInfoModal: React.FC<GroupInfoModalProps> = ({
                         className="flex items-center justify-between pt-1.5 first:pt-0"
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
-                          <UserAvatar src={prof?.avatar} alt={prof?.name || (isEn ? 'Member' : 'Thành viên')} size="sm" />
+                          <ProfileLink userId={uid} onNavigate={onClose}>
+                            <UserAvatar src={prof?.avatar} alt={prof?.name || (isEn ? 'Member' : 'Thành viên')} size="sm" />
+                          </ProfileLink>
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5">
                               <span className="text-xs font-bold text-gray-900 dark:text-[#e4e6eb] truncate">

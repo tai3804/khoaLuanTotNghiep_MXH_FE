@@ -1,6 +1,7 @@
 import React from 'react';
 import { UserAvatar } from '../../common/UserAvatar';
 import { useLanguage } from '../../../context/LanguageContext';
+import { ProfileLink } from '../../common/ProfileLink';
 
 interface PendingFriendRequestsSectionProps {
   pendingRequests: any[];
@@ -28,7 +29,9 @@ export const PendingFriendRequestsSection: React.FC<PendingFriendRequestsSection
       <div className="space-y-2">
         {pendingRequests.map((req) => (
           <div key={req.id} className="p-2.5 rounded-xl bg-white dark:bg-[#242526] border border-gray-200 dark:border-[#393a3b] shadow-sm flex items-start space-x-3">
-            <UserAvatar src={req.senderAvatar || req.avatar} alt={req.name || req.senderName || req.fullName} size="lg" className="w-11 h-11 rounded-full" />
+            <ProfileLink userId={req.requesterId || req.userId}>
+              <UserAvatar src={req.senderAvatar || req.avatar} alt={req.name || req.senderName || req.fullName} size="lg" className="w-11 h-11 rounded-full" />
+            </ProfileLink>
             <div className="flex-1 min-w-0">
               <h5 className="text-sm font-semibold text-gray-900 dark:text-[#e4e6eb] truncate">
                 {req.name || req.senderName || req.fullName || (isEn ? 'KLTN Member' : 'Thành viên KLTN')}

@@ -8,6 +8,8 @@ export interface SidebarRightProps {
 
 export interface PendingFriendRequestItem {
   id: string;
+  requesterId?: string;
+  userId?: string;
   senderAvatar?: string;
   avatar?: string;
   senderName?: string;

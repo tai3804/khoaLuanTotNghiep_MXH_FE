@@ -9,6 +9,7 @@ import { Skeleton } from '../common/Skeleton';
 import { TimeAgo } from '../common/TimeAgo';
 import { UserAvatar } from '../common/UserAvatar';
 import { EmptyState, ErrorState, TabCard } from './groupTabUi';
+import { ProfileLink } from '../common/ProfileLink';
 
 const APPEAL_STATUS: Record<string, { label: string; className: string }> = {
   PENDING: { label: 'Đang chờ xử lý', className: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300' },
@@ -150,7 +151,9 @@ export const GroupAppealsTab = ({ group }: { group: GroupResponse }) => {
               <article key={item.postId} className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm dark:border-[#393a3b] dark:bg-[#242526]" data-appeal-post={item.postId}>
                 {canReview && (
                   <div className="mb-3 flex items-center gap-3">
-                    <UserAvatar src={item.authorAvatar} alt={item.authorName} size="md" className="h-10 w-10 rounded-full" />
+                    <ProfileLink userId={item.authorId}>
+                      <UserAvatar src={item.authorAvatar} alt={item.authorName} size="md" className="h-10 w-10 rounded-full" />
+                    </ProfileLink>
                     <div className="min-w-0">
                       <p className="truncate text-sm font-bold text-gray-900 dark:text-[#e4e6eb]">{item.authorName || 'Thành viên'}</p>
                       {item.updatedAt && <p className="text-xs text-gray-500 dark:text-[#b0b3b8]">Kháng nghị <TimeAgo iso={item.updatedAt} /></p>}

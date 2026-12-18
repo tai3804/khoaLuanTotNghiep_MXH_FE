@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { CallHistoryItem } from '../../../services/callService';
 import { UserAvatar } from '../../common/UserAvatar';
+import { ProfileLink } from '../../common/ProfileLink';
 
 interface PartnerInfo {
   id: string;
@@ -18,6 +19,7 @@ interface PartnerInfo {
 interface CallHistoryItemRowProps {
   item: CallHistoryItem;
   partner: PartnerInfo;
+  onOpenProfile?: () => void;
   isOutgoing: boolean;
   isMissed: boolean;
   isVideo: boolean;
@@ -29,6 +31,7 @@ interface CallHistoryItemRowProps {
 export const CallHistoryItemRow: React.FC<CallHistoryItemRowProps> = ({
   item,
   partner,
+  onOpenProfile,
   isOutgoing,
   isMissed,
   isVideo,
@@ -39,7 +42,9 @@ export const CallHistoryItemRow: React.FC<CallHistoryItemRowProps> = ({
   return (
     <div className="flex items-center justify-between p-3 rounded-2xl hover:bg-gray-50 dark:hover:bg-[#3a3b3c]/50 transition duration-150">
       <div className="flex items-center space-x-3.5 min-w-0">
-        <UserAvatar src={partner.avatar} alt={partner.name} size="md" />
+        <ProfileLink userId={partner.id} onNavigate={onOpenProfile}>
+          <UserAvatar src={partner.avatar} alt={partner.name} size="md" />
+        </ProfileLink>
         <div className="min-w-0">
           <h4
             className={`text-sm font-bold truncate max-w-[180px] md:max-w-[220px] ${

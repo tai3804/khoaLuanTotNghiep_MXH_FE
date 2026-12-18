@@ -38,17 +38,8 @@ export interface PostRealtimeEvent {
   likesCount?: number;
 }
 
-/** Bài vừa xuất bản (mọi đường: đăng thẳng, media xử lý xong, hẹn giờ, nhóm duyệt). Chỉ mã định danh; nội dung tải qua REST. */
-export interface FeedRealtimeEvent {
-  event: "POST_PUBLISHED";
-  postId: string;
-  authorId?: string;
-  privacy?: string | null;
-  groupId?: string | null;
-}
 
 type LiveSignalCallback = (signal: LiveWebRtcSignal) => void;
-type FeedEventCallback = (event: FeedRealtimeEvent) => void;
 type PostEventCallback = (event: PostRealtimeEvent) => void;
 
 interface PostTopicEntry {
@@ -82,10 +73,6 @@ class LiveStreamWebSocketService {
   }
   // Sự kiện bình luận theo bài viết (/topic/posts/{id}); cũng đếm số bên dùng chung như phòng live
   private postTopics: Map<string, PostTopicEntry> = new Map();
-  // Sự kiện bài mới toàn hệ thống (/topic/feed) cho banner "Có bài viết mới" ở bảng tin
-  private feedCallbacks: Set<FeedEventCallback> = new Set();
-  private feedSub?: StompSubscription;
-
   /** Các phòng live đang được theo dõi (chủ phòng hoặc người xem). */
   public getSubscribedRooms(): string[] {
     return Array.from(this.subscribedRooms);
@@ -172,8 +159,6 @@ class LiveStreamWebSocketService {
             entry.sub = undefined;
             this.ensurePostSubscription(pId);
           });
-          this.feedSub = undefined;
-          if (this.feedCallbacks.size > 0) this.ensureFeedSubscription();
 
           // Những gì phát trong lúc rớt không được gửi lại: báo để nơi dùng nạp bù từ REST
           if (isReconnect && this.subscribedRooms.size > 0) {
@@ -340,46 +325,6 @@ class LiveStreamWebSocketService {
     }
   }
 
-  private ensureFeedSubscription() {
-    if (this.feedSub || this.feedCallbacks.size === 0) return;
-    if (!this.isConnected() || !this.client) {
-      void this.connect().then((ok) => {
-        if (ok) this.ensureFeedSubscription();
-      });
-      return;
-    }
-    try {
-      this.feedSub = this.client.subscribe('/topic/feed', (msg) => {
-        try {
-          const evt = JSON.parse(msg.body) as FeedRealtimeEvent;
-          this.feedCallbacks.forEach((cb) => {
-            try { cb(evt); } catch (e) { console.error('[LiveStreamWS] Feed event callback error:', e); }
-          });
-        } catch (e) {
-          console.error('[LiveStreamWS] Parse feed event error:', e);
-        }
-      });
-    } catch (err) {
-      console.error('[LiveStreamWS] Failed to subscribe feed topic:', err);
-    }
-  }
-
-  /** Nhận sự kiện "có bài viết mới" cho bảng tin. Trả về hàm huỷ; kênh chỉ gỡ khi không còn ai nghe. */
-  public subscribeFeedEvents(callback: FeedEventCallback): () => void {
-    this.feedCallbacks.add(callback);
-    this.ensureFeedSubscription();
-    let released = false;
-    return () => {
-      if (released) return;
-      released = true;
-      this.feedCallbacks.delete(callback);
-      if (this.feedCallbacks.size === 0) {
-        try { this.feedSub?.unsubscribe(); } catch {}
-        this.feedSub = undefined;
-      }
-    };
-  }
-
   /** Nhận bình luận mới/xoá của một bài viết theo thời gian thực. Trả về hàm huỷ; kênh chỉ gỡ khi bên dùng cuối cùng rời đi. */
   public subscribePostEvents(postId: string, callback: PostEventCallback): () => void {
     let entry = this.postTopics.get(postId);
@@ -461,8 +406,6 @@ class LiveStreamWebSocketService {
     this.signalCallbacks.clear();
     this.roomRefs.clear();
     this.postTopics.clear();
-    this.feedCallbacks.clear();
-    this.feedSub = undefined;
   }
 }
 

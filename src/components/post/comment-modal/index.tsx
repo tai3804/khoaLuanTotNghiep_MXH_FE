@@ -138,7 +138,16 @@ export const CommentModal: React.FC<CommentModalProps> = ({
             <div className="my-2 rounded-2xl border border-gray-200 dark:border-[#3e4042] bg-gray-50/50 dark:bg-[#18191a]/40 overflow-hidden">
               {post.sharedPost ? (
                 <div className="space-y-2.5 p-3">
-                  <div className="flex items-center space-x-2.5">
+                  <div
+                    onClick={() => {
+                      const authorId = post.sharedPost?.userId;
+                      if (onViewProfile && authorId) {
+                        onClose();
+                        onViewProfile(authorId);
+                      }
+                    }}
+                    className="flex items-center space-x-2.5 cursor-pointer"
+                  >
                     <UserAvatar src={post.sharedPost.authorAvatar} alt={post.sharedPost.authorName} size="sm" />
                     <div>
                       <div className="font-bold text-xs text-gray-900 dark:text-[#e4e6eb]">
