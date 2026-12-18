@@ -115,7 +115,10 @@ export interface Post {
   viewsCount?: number;
   isLiked?: boolean;
   myReaction?: string;
+  /** Không có khi máy chủ không gửi kèm cảm xúc (khác với mảng rỗng = bài chưa có cảm xúc nào). */
   topReactionTypes?: string[];
+  /** Lúc (ms) dữ liệu bài này được tải từ máy chủ: để biết thao tác cảm xúc cục bộ có mới hơn dữ liệu đang cầm hay không. */
+  fetchedAt?: number;
   previewComments?: Comment[];
   isSaved?: boolean;
   isPinned?: boolean;

@@ -167,7 +167,10 @@ export const normalizePost = (p: any): Post => {
     viewsCount: Number(p.viewCount ?? p.viewsCount ?? 0),
     isLiked: Boolean(p.isLiked ?? p.liked),
     myReaction: p.myReaction || undefined,
-    topReactionTypes: Array.isArray(p.topReactionTypes) ? p.topReactionTypes : [],
+    // Giữ undefined khi máy chủ không gửi kèm cảm xúc: thẻ bài sẽ tự hỏi riêng. Ép thành [] thì thẻ tưởng "chưa ai thả cảm xúc"
+    // và hiện 👍 / "chưa thích" dù người dùng đã thả cảm xúc khác.
+    topReactionTypes: Array.isArray(p.topReactionTypes) ? p.topReactionTypes : undefined,
+    fetchedAt: Date.now(),
     isSaved: Boolean(p.isSaved ?? p.saved),
     previewComments: Array.isArray(p.previewComments)
       ? p.previewComments.map((c: any) => ({
