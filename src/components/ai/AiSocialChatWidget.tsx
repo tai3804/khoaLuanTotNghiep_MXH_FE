@@ -4,6 +4,7 @@ import { Sparkles, Send, X, Minimize2, Maximize2, Copy, Check, Lightbulb, PenToo
 import { aiService } from '../../services/aiService';
 import type { ChatSource } from '../../services/aiService';
 import { AiChatSources } from './AiChatSources';
+import { AiChatText } from './AiChatText';
 import { useAuth } from '../../context/AuthContext';
 import { useHideOnScrollDown } from './useHideOnScrollDown';
 import { getApiErrorMessage } from '../../utils/apiError';
@@ -227,7 +228,7 @@ export const AiSocialChatWidget: React.FC = () => {
                         </div>
                       )}
                       <div
-                        className={`p-3 rounded-2xl leading-relaxed whitespace-pre-wrap ${
+                        className={`p-3 rounded-2xl text-[13px] leading-[1.55] ${
                           msg.sender === 'user'
                             ? 'bg-[#1877f2] text-white rounded-br-xs'
                             : msg.isError
@@ -235,26 +236,7 @@ export const AiSocialChatWidget: React.FC = () => {
                             : 'bg-white dark:bg-[#242526] text-gray-800 dark:text-[#e4e6eb] border border-gray-200 dark:border-[#393a3b] shadow-xs rounded-bl-xs'
                         }`}
                       >
-                        {msg.text.split('\n').map((line, lineIdx, arr) => {
-                          const parts = line.split(/(\*\*.*?\*\*|\*.*?\*|`.*?`)/g);
-                          return (
-                            <React.Fragment key={lineIdx}>
-                              {parts.map((part, pIdx) => {
-                                if (part.startsWith('**') && part.endsWith('**') && part.length >= 4) {
-                                  return <strong key={pIdx} className="font-semibold text-blue-600 dark:text-blue-400">{part.slice(2, -2)}</strong>;
-                                }
-                                if (part.startsWith('*') && part.endsWith('*') && part.length >= 2) {
-                                  return <em key={pIdx} className="italic text-gray-700 dark:text-gray-300">{part.slice(1, -1)}</em>;
-                                }
-                                if (part.startsWith('`') && part.endsWith('`') && part.length >= 2) {
-                                  return <code key={pIdx} className="px-1.5 py-0.5 bg-blue-50 dark:bg-blue-900/40 text-blue-600 dark:text-blue-300 rounded font-mono text-[11px] border border-blue-200 dark:border-blue-800">{part.slice(1, -1)}</code>;
-                                }
-                                return part;
-                              })}
-                              {lineIdx < arr.length - 1 && <br />}
-                            </React.Fragment>
-                          );
-                        })}
+                        <AiChatText text={msg.text} variant={msg.sender === 'ai' && !msg.isError ? 'rich' : 'plain'} />
                       </div>
                     </div>
 

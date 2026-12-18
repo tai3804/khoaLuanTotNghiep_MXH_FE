@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useAuth } from '../../../context/AuthContext';
 import { useLanguage } from '../../../context/LanguageContext';
 import { useToast } from '../../../context/ToastContext';
@@ -16,6 +16,10 @@ interface UsePostCardDataProps {
 }
 
 const userReactionsMemoryCache: Record<string, Record<string, { liked: boolean; reaction: string }>> = {};
+
+/** Số bình luận gốc hiện sẵn dưới bài viết, và số bình luận mở thêm mỗi lần bấm "Xem thêm bình luận". */
+export const COMMENTS_PREVIEW_COUNT = 3;
+export const COMMENTS_BATCH = 10;
 
 export const usePostCardData = ({ post, onDeletePost }: UsePostCardDataProps) => {
   const { user, isAuthenticated, openLoginModal } = useAuth();
@@ -35,6 +39,13 @@ export const usePostCardData = ({ post, onDeletePost }: UsePostCardDataProps) =>
   const [saved, setSaved] = useState<boolean>(Boolean(post.isSaved));
   const [comments, setComments] = useState<Comment[]>(post.comments || []);
   const [loadingComments, setLoadingComments] = useState<boolean>(false);
+  // Kiểu Facebook: thẻ bài chỉ hiện vài bình luận đầu, "Xem thêm bình luận" mở rộng ngay tại chỗ theo từng đợt
+  const [visibleRootCount, setVisibleRootCount] = useState<number>(COMMENTS_PREVIEW_COUNT);
+  const [loadingMoreComments, setLoadingMoreComments] = useState<boolean>(false);
+  // Bình luận gốc do chính người dùng vừa gửi: luôn hiện (ở cuối phần đang mở) dù nằm ngoài số bình luận đang mở
+  const [ownRootCommentIds, setOwnRootCommentIds] = useState<string[]>([]);
+  // Bình luận hiện có là danh sách đầy đủ (kèm phản hồi) hay mới chỉ là phần xem trước do bảng tin gửi kèm
+  const [allCommentsLoaded, setAllCommentsLoaded] = useState<boolean>(false);
   const [inlineCommentText, setInlineCommentText] = useState<string>('');
   const [showOptionsMenu, setShowOptionsMenu] = useState<boolean>(false);
   const [showCommentModal, setShowCommentModal] = useState<boolean>(false);
@@ -327,6 +338,7 @@ export const usePostCardData = ({ post, onDeletePost }: UsePostCardDataProps) =>
         if (isMounted && Array.isArray(fetched)) {
           setComments(fetched);
           setCommentsCount((prev) => Math.max(prev, fetched.length));
+          if (fetched.length > 0) setAllCommentsLoaded(true);
         }
       })
       .catch(() => {})
@@ -361,6 +373,7 @@ export const usePostCardData = ({ post, onDeletePost }: UsePostCardDataProps) =>
           if (Array.isArray(fetched)) {
             setComments(fetched);
             setCommentsCount((prev) => Math.max(prev, fetched.length));
+            if (fetched.length > 0) setAllCommentsLoaded(true);
           }
         })
         .catch(() => {})
@@ -384,6 +397,7 @@ export const usePostCardData = ({ post, onDeletePost }: UsePostCardDataProps) =>
           .getComments(post.id)
           .then((fetched) => {
             if (cancelled || !Array.isArray(fetched)) return;
+            if (fetched.length > 0) setAllCommentsLoaded(true);
             setComments((prev) => {
               const known = new Map(prev.map((c) => [c.id, c]));
               // Giữ nguyên tên/ảnh đã tra cho bình luận cũ, chỉ nhận bản mới nhất của nội dung
@@ -515,6 +529,7 @@ export const usePostCardData = ({ post, onDeletePost }: UsePostCardDataProps) =>
       const added = await postService.addComment(post.id, text.trim(), undefined, parentCommentId);
       setComments((prev) => [...prev, added]);
       setCommentsCount((prev) => prev + 1);
+      if (!parentCommentId) setOwnRootCommentIds((ids) => [...ids, added.id]);
       return true;
     } catch (err) {
       // Bị từ chối (vd chứa từ cấm, điểm uy tín thấp: giãn cách bình luận, hết lượt trong ngày): báo lý do, không hiện bình luận giả
@@ -537,6 +552,7 @@ export const usePostCardData = ({ post, onDeletePost }: UsePostCardDataProps) =>
       };
       setComments((prev) => [...prev, fallback]);
       setCommentsCount((prev) => prev + 1);
+      if (!parentCommentId) setOwnRootCommentIds((ids) => [...ids, fallback.id]);
       return true;
     }
   };
@@ -727,8 +743,43 @@ export const usePostCardData = ({ post, onDeletePost }: UsePostCardDataProps) =>
       : ['👍'];
 
   const rootComments = comments.filter((c) => !c.parentCommentId);
-  const displayedComments = rootComments.slice(0, 3);
+  const openedRoots = rootComments.slice(0, visibleRootCount);
+  const openedIds = new Set(openedRoots.map((c) => c.id));
+  const ownExtraRoots = ownRootCommentIds.length
+    ? rootComments.filter((c) => ownRootCommentIds.includes(c.id) && !openedIds.has(c.id))
+    : [];
+  const displayedComments = ownExtraRoots.length ? [...openedRoots, ...ownExtraRoots] : openedRoots;
   const totalComments = Math.max(comments.length, commentsCount);
+  // Còn bình luận chưa hiện: hoặc đã nạp rồi nhưng chưa mở ra, hoặc chưa nạp (bảng tin chỉ gửi kèm vài bình luận xem trước)
+  const hasMoreComments = rootComments.length > displayedComments.length || (!allCommentsLoaded && totalComments > comments.length);
+
+  /** Nạp danh sách đầy đủ (kèm phản hồi) một lần; dùng chung bộ nhớ đệm với modal nên thường trả về ngay. */
+  const ensureAllComments = useCallback(async () => {
+    if (allCommentsLoaded || !post.id || post.isOptimistic || post.id.startsWith('temp-')) return;
+    setLoadingMoreComments(true);
+    try {
+      const fetched = await postService.getComments(post.id);
+      if (Array.isArray(fetched) && fetched.length > 0) {
+        setComments(fetched);
+        setCommentsCount((prev) => Math.max(prev, fetched.length));
+        setAllCommentsLoaded(true);
+      }
+    } catch {
+      // Lỗi mạng: giữ nguyên phần đã có, người dùng bấm lại được
+    } finally {
+      setLoadingMoreComments(false);
+    }
+  }, [allCommentsLoaded, post.id, post.isOptimistic]);
+
+  const showMoreComments = useCallback(async () => {
+    await ensureAllComments();
+    setVisibleRootCount((count) => count + COMMENTS_BATCH);
+  }, [ensureAllComments]);
+
+  const collapseComments = useCallback(() => {
+    setVisibleRootCount(COMMENTS_PREVIEW_COUNT);
+    setOwnRootCommentIds([]);
+  }, []);
 
   return {
     cardRef,
@@ -784,6 +835,11 @@ export const usePostCardData = ({ post, onDeletePost }: UsePostCardDataProps) =>
     displayedComments,
     rootComments,
     totalComments,
+    hasMoreComments,
+    loadingMoreComments,
+    ensureAllComments,
+    showMoreComments,
+    collapseComments,
     getReactionLabel,
     handleLike,
     handleSelectReaction,
