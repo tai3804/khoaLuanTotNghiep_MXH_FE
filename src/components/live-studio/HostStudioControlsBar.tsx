@@ -1,5 +1,6 @@
 import React from 'react';
-import { Mic, MicOff, Video, VideoOff, Square, AlertTriangle } from 'lucide-react';
+import { useHasMultipleCameras } from '../../utils/cameraSwitch';
+import { Mic, MicOff, Video, VideoOff, Square, AlertTriangle, MonitorUp, MonitorOff, SwitchCamera } from 'lucide-react';
 
 interface HostStudioControlsBarProps {
   isMicOn: boolean;
@@ -7,6 +8,11 @@ interface HostStudioControlsBarProps {
   showEndConfirm: boolean;
   onToggleMic: () => void;
   onToggleCamera: () => void;
+  /** Không truyền thì ẩn nút chia sẻ màn hình */
+  isScreenSharing?: boolean;
+  onToggleScreenShare?: () => void;
+  /** Không truyền thì ẩn nút lật camera */
+  onSwitchCamera?: () => void;
   onShowEndConfirm: (show: boolean) => void;
   onEndBroadcast: () => void;
 }
@@ -17,9 +23,14 @@ export const HostStudioControlsBar: React.FC<HostStudioControlsBarProps> = ({
   showEndConfirm,
   onToggleMic,
   onToggleCamera,
+  isScreenSharing = false,
+  onToggleScreenShare,
+  onSwitchCamera,
   onShowEndConfirm,
   onEndBroadcast,
 }) => {
+  const hasMultipleCameras = useHasMultipleCameras();
+
   return (
     <div className="flex items-center justify-between px-4 py-3 bg-zinc-900 border-t border-zinc-800 rounded-b-xl select-none">
       {/* 1. Device Controls */}
@@ -49,6 +60,32 @@ export const HostStudioControlsBar: React.FC<HostStudioControlsBarProps> = ({
           {isCameraOn ? <Video className="w-4 h-4 text-emerald-400" /> : <VideoOff className="w-4 h-4" />}
           <span>{isCameraOn ? 'Tắt Camera' : 'Bật Camera'}</span>
         </button>
+
+        {onSwitchCamera && hasMultipleCameras && !isScreenSharing && isCameraOn && (
+          <button
+            type="button"
+            onClick={onSwitchCamera}
+            className="flex items-center space-x-2 px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer shadow-sm bg-zinc-800 hover:bg-zinc-700 text-white border border-zinc-700"
+          >
+            <SwitchCamera className="w-4 h-4 text-emerald-400" />
+            <span>Lật camera</span>
+          </button>
+        )}
+
+        {onToggleScreenShare && (
+          <button
+            type="button"
+            onClick={onToggleScreenShare}
+            className={`flex items-center space-x-2 px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer shadow-sm ${
+              isScreenSharing
+                ? 'bg-blue-600 hover:bg-blue-700 text-white'
+                : 'bg-zinc-800 hover:bg-zinc-700 text-white border border-zinc-700'
+            }`}
+          >
+            {isScreenSharing ? <MonitorOff className="w-4 h-4" /> : <MonitorUp className="w-4 h-4 text-emerald-400" />}
+            <span>{isScreenSharing ? 'Dừng chia sẻ' : 'Chia sẻ màn hình'}</span>
+          </button>
+        )}
       </div>
 
       {/* 2. End Live Button with Confirmation */}

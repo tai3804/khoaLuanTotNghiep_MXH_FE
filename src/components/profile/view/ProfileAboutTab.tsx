@@ -37,10 +37,13 @@ export const ProfileAboutTab: React.FC<ProfileAboutTabProps> = ({
             <label className="text-xs font-bold text-gray-400 dark:text-[#8a8d91] uppercase">{isEn ? 'Full Name' : 'Họ và tên'}</label>
             <p className="font-semibold text-gray-900 dark:text-[#e4e6eb] mt-0.5">{fullName}</p>
           </div>
-          <div>
-            <label className="text-xs font-bold text-gray-400 dark:text-[#8a8d91] uppercase">{isEn ? 'Contact Email' : 'Email liên hệ'}</label>
-            <p className="font-semibold text-gray-900 dark:text-[#e4e6eb] mt-0.5">{profile?.email || currentUserEmail || (isEn ? 'Not updated' : 'Chưa cập nhật')}</p>
-          </div>
+          {/* Email chỉ có ở tài khoản đăng nhập: xem hồ sơ người khác thì không được lấy email của chính mình thay vào */}
+          {(profile?.email || isOwnProfile) && (
+            <div>
+              <label className="text-xs font-bold text-gray-400 dark:text-[#8a8d91] uppercase">{isEn ? 'Contact Email' : 'Email liên hệ'}</label>
+              <p className="font-semibold text-gray-900 dark:text-[#e4e6eb] mt-0.5">{profile?.email || (isOwnProfile ? currentUserEmail : '') || (isEn ? 'Not updated' : 'Chưa cập nhật')}</p>
+            </div>
+          )}
           <div>
             <label className="text-xs font-bold text-gray-400 dark:text-[#8a8d91] uppercase">{isEn ? 'Location' : 'Nơi sinh sống'}</label>
             <p className="font-semibold text-gray-900 dark:text-[#e4e6eb] mt-0.5">{profile?.location || (isEn ? 'Ho Chi Minh City, Vietnam' : 'TP. Hồ Chí Minh, Việt Nam')}</p>

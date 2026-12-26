@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { X, Video, VideoOff, Mic, MicOff, Radio, Sparkles, Loader2 } from 'lucide-react';
+import { X, Video, VideoOff, Mic, MicOff, Radio, Sparkles, Loader2, SwitchCamera } from 'lucide-react';
+import { openNextCamera, useHasMultipleCameras } from '../../../utils/cameraSwitch';
 import { useToast } from '../../../context/ToastContext';
 import { UserAvatar } from '../../common/UserAvatar';
 import { getApiErrorMessage } from '../../../utils/apiError';
@@ -147,6 +148,23 @@ export const LiveVideoModal: React.FC<LiveVideoModalProps> = ({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, retryKey]);
+
+  const hasMultipleCameras = useHasMultipleCameras(stream);
+
+  const switchCamera = async () => {
+    const old = stream?.getVideoTracks()[0];
+    if (!stream || !old) return;
+    try {
+      const track = await openNextCamera(old, VIDEO_CONSTRAINTS);
+      if (!track) return;
+      track.enabled = old.enabled;
+      stream.removeTrack(old);
+      stream.addTrack(track);
+      if (videoRef.current) videoRef.current.srcObject = stream;
+    } catch {
+      toast.showError('Không thể đổi camera. Hãy thử lại.');
+    }
+  };
 
   const toggleCamera = () => {
     if (!stream) return;
@@ -309,6 +327,16 @@ export const LiveVideoModal: React.FC<LiveVideoModalProps> = ({
               >
                 {isCameraOn ? <Video className="w-4 h-4" /> : <VideoOff className="w-4 h-4" />}
               </button>
+              {hasMultipleCameras && isCameraOn && (
+                <button
+                  type="button"
+                  onClick={switchCamera}
+                  className="p-2.5 rounded-lg transition cursor-pointer bg-white/20 text-white hover:bg-white/30"
+                  title="Lật camera"
+                >
+                  <SwitchCamera className="w-4 h-4" />
+                </button>
+              )}
             </div>
           </div>
 

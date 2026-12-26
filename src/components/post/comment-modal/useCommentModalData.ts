@@ -11,7 +11,7 @@ interface UseCommentModalDataProps {
   externalTopIcons?: string[];
   comments: Comment[];
   /** Trả về false nếu bình luận chưa được gửi (vd bị từ chối) để modal giữ lại nội dung đã gõ. */
-  onSubmitComment: (text: string, parentCommentId?: string) => Promise<boolean | void>;
+  onSubmitComment: (text: string, parentCommentId?: string, file?: File) => Promise<boolean | void>;
   onShare?: () => void;
 }
 
@@ -29,6 +29,8 @@ export const useCommentModalData = ({
   const toast = useToast();
 
   const [commentText, setCommentText] = useState('');
+  /** Ảnh đang đính kèm (chọn tệp hoặc dán bằng Ctrl+V) */
+  const [commentImage, setCommentImage] = useState<File | null>(null);
   const [replyingTo, setReplyingTo] = useState<{ id: string; authorName: string } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [showReactions, setShowReactions] = useState(false);
@@ -44,16 +46,19 @@ export const useCommentModalData = ({
       openLoginModal();
       return;
     }
-    if (!commentText.trim() || submitting) return;
+    if ((!commentText.trim() && !commentImage) || submitting) return;
 
     const text = commentText.trim();
+    const image = commentImage;
     setCommentText('');
+    setCommentImage(null);
     setSubmitting(true);
     try {
-      const sent = await onSubmitComment(text, replyingTo?.id);
+      const sent = await onSubmitComment(text, replyingTo?.id, image || undefined);
       if (sent === false) {
         // Chưa gửi được (lý do đã báo bằng thông báo): trả lại chữ đã gõ, trừ khi người dùng đã gõ nội dung khác
         setCommentText((current) => (current.trim() ? current : text));
+        setCommentImage((current) => current || image);
         inputRef.current?.focus();
         return;
       }
@@ -64,6 +69,7 @@ export const useCommentModalData = ({
     } catch {
       // handled upstream
       setCommentText((current) => (current.trim() ? current : text));
+      setCommentImage((current) => current || image);
     } finally {
       setSubmitting(false);
     }
@@ -113,6 +119,8 @@ export const useCommentModalData = ({
     language,
     commentText,
     setCommentText,
+    commentImage,
+    setCommentImage,
     replyingTo,
     setReplyingTo,
     submitting,

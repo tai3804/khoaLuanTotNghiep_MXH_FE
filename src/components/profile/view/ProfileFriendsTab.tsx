@@ -1,5 +1,6 @@
 import React from 'react';
 import { useLanguage } from '../../../context/LanguageContext';
+import { composeFullName } from '../../../utils/personName';
 
 interface ProfileFriendsTabProps {
   friends: any[];
@@ -48,7 +49,7 @@ export const ProfileFriendsTab: React.FC<ProfileFriendsTabProps> = ({
                 </div>
                 <div>
                   <h4 className="font-bold text-sm text-gray-900 dark:text-[#e4e6eb] hover:underline">
-                    {friend.name || `${friend.lastName || ''} ${friend.firstName || ''}`.trim() || (isEn ? 'Friend' : 'Bạn bè')}
+                    {friend.name || composeFullName(friend) || (isEn ? 'Friend' : 'Bạn bè')}
                   </h4>
                   <p className="text-xs text-gray-400 dark:text-[#8a8d91]">{isEn ? 'Friend on KLTN Social' : 'Bạn bè trên KLTN Social'}</p>
                 </div>
@@ -59,7 +60,7 @@ export const ProfileFriendsTab: React.FC<ProfileFriendsTabProps> = ({
                   if (onSelectChatUser) {
                     onSelectChatUser({
                       id: friend.userId || friend.id,
-                      name: friend.name || `${friend.lastName || ''} ${friend.firstName || ''}`.trim(),
+                      name: friend.name || composeFullName(friend),
                       avatar: friend.avatar || friend.avatarUrl || '/default-avatar.png',
                       online: Boolean(friend.online),
                     });

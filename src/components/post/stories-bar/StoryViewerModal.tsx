@@ -13,10 +13,12 @@ import {
   VolumeX,
   Pause,
   Play,
+  Send,
 } from 'lucide-react';
 import { UserAvatar } from '../../common/UserAvatar';
 import { useAuth } from '../../../context/AuthContext';
 import { storyService, StoryViewerItem, parseStoryCaption } from '../../../services/storyService';
+import { chatService } from '../../../services/chatService';
 import { useToast } from '../../../context/ToastContext';
 import { useConfirm } from '../../../context/ConfirmContext';
 import { StoryMusicBadge } from './StoryMusicBadge';
@@ -29,6 +31,7 @@ interface StoryViewerModalProps {
 }
 
 const STORY_DURATION_MS = 5500; // 5.5 seconds per story
+const STORY_REACTIONS = ['👍', '❤️', '😆', '😮', '😢', '😡'];
 
 export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
   selectedStory,
@@ -49,6 +52,12 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
   const [viewerCount, setViewerCount] = useState(0);
   const [loadingViewers, setLoadingViewers] = useState(false);
   const [deleting, setDeleting] = useState(false);
+
+  // Cảm xúc (của mình, hoặc của mọi người nếu là chủ story) và ô trả lời
+  const [reactions, setReactions] = useState<{ userId: string; emoji: string }[]>([]);
+  const [replyText, setReplyText] = useState('');
+  const [replyFocused, setReplyFocused] = useState(false);
+  const [sendingReply, setSendingReply] = useState(false);
 
   // Story Progress & Auto-Advance Timer
   const [progress, setProgress] = useState(0);
@@ -138,7 +147,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
 
   // Auto-advance progress timer (Facebook Standard)
   useEffect(() => {
-    if (isPaused || showViewers || showMenu || mediaLoading) return;
+    if (isPaused || showViewers || showMenu || mediaLoading || replyFocused) return;
 
     const intervalStepMs = 50;
     const stepPercent = (intervalStepMs / STORY_DURATION_MS) * 100;
@@ -159,7 +168,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
     }, intervalStepMs);
 
     return () => clearInterval(timer);
-  }, [isPaused, showViewers, showMenu, mediaLoading, storyIndex, stories.length, moveTo, onClose]);
+  }, [isPaused, showViewers, showMenu, mediaLoading, replyFocused, storyIndex, stories.length, moveTo, onClose]);
 
   // Keyboard navigation: Left/Right arrows, Space to pause/next, ESC to close
   useEffect(() => {
@@ -194,6 +203,21 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
       });
     }
   }, [story?.id, isOwner]);
+
+  // Tải cảm xúc của story đang xem; đổi story thì xoá nội dung đang soạn trả lời
+  useEffect(() => {
+    let cancelled = false;
+    setReplyText('');
+    setReactions([]);
+    if (story?.id) {
+      void storyService.getReactions(story.id).then((items) => {
+        if (!cancelled) setReactions(items);
+      });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [story?.id]);
 
   // Fetch viewers for owner
   useEffect(() => {
@@ -279,6 +303,49 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
       onClose();
     } finally {
       setDeleting(false);
+    }
+  };
+
+  const myReaction = reactions.find((r) => String(r.userId) === String(user?.id))?.emoji || null;
+  const reactionByViewer = new Map(reactions.map((r) => [String(r.userId), r.emoji]));
+  const reactionTotals = reactions.reduce<Record<string, number>>((acc, r) => {
+    acc[r.emoji] = (acc[r.emoji] || 0) + 1;
+    return acc;
+  }, {});
+
+  const reactToStory = async (emoji: string) => {
+    if (!story?.id || isOwner) return;
+    const previous = reactions;
+    const mine = String(user?.id);
+    // Hiện ngay, lỗi thì trả lại như cũ
+    setReactions([
+      ...previous.filter((r) => String(r.userId) !== mine),
+      ...(myReaction === emoji ? [] : [{ userId: mine, emoji }]),
+    ]);
+    try {
+      await storyService.reactStory(story.id, emoji);
+    } catch {
+      setReactions(previous);
+      toast.showError('Không thể thả cảm xúc lúc này.');
+    }
+  };
+
+  // Trả lời story = gửi một tin nhắn cho chủ story trong khung chat
+  const sendReply = async () => {
+    const text = replyText.trim();
+    if (!text || sendingReply || !story?.id || isOwner) return;
+    setSendingReply(true);
+    try {
+      const conversation = await chatService.createDirectChat(String(selectedStory.userId));
+      const conversationId = conversation?.conversationId || conversation?.id;
+      if (!conversationId) throw new Error('no conversation');
+      await chatService.sendMessage(String(conversationId), `↩ Trả lời tin của bạn: ${text}`);
+      setReplyText('');
+      toast.showSuccess('Đã gửi trả lời');
+    } catch {
+      toast.showError('Không thể gửi trả lời lúc này.');
+    } finally {
+      setSendingReply(false);
     }
   };
 
@@ -473,7 +540,7 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
 
         {/* Caption text overlay if present */}
         {parsedCaption.text && (
-          <div className="absolute bottom-14 left-4 right-4 z-30 text-center pointer-events-none">
+          <div className={`absolute ${isOwner ? 'bottom-14' : 'bottom-32'} left-4 right-4 z-30 text-center pointer-events-none`}>
             <span className="inline-block px-3 py-1.5 rounded-xl bg-black/60 backdrop-blur-md text-xs text-white drop-shadow font-medium max-w-full">
               {parsedCaption.text}
             </span>
@@ -527,6 +594,55 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
           </button>
         )}
 
+        {/* Thanh trả lời & cảm xúc (người xem, không phải chủ story) */}
+        {!isOwner && story?.id && (
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="absolute bottom-0 inset-x-0 z-30 px-3 pb-3 pt-6 bg-gradient-to-t from-black/80 via-black/40 to-transparent"
+          >
+            <div className="flex items-center justify-center gap-1.5 mb-2">
+              {STORY_REACTIONS.map((emoji) => (
+                <button
+                  key={emoji}
+                  type="button"
+                  onClick={() => reactToStory(emoji)}
+                  className={`text-xl leading-none p-1 rounded-full hover:scale-125 transition cursor-pointer ${myReaction === emoji ? 'bg-white/25 scale-110' : ''}`}
+                  title={myReaction === emoji ? 'Bấm lần nữa để bỏ' : undefined}
+                >
+                  {emoji}
+                </button>
+              ))}
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void sendReply();
+              }}
+              className="flex items-center gap-2"
+            >
+              <input
+                type="text"
+                value={replyText}
+                onChange={(e) => setReplyText(e.target.value)}
+                onFocus={() => setReplyFocused(true)}
+                onBlur={() => setReplyFocused(false)}
+                placeholder={`Trả lời ${authorName}...`}
+                className="flex-1 min-w-0 rounded-full bg-black/40 border border-white/30 text-white placeholder-white/60 text-xs px-3.5 py-2 focus:outline-none focus:border-white/70"
+              />
+              {replyText.trim() && (
+                <button
+                  type="submit"
+                  disabled={sendingReply}
+                  className="shrink-0 w-8 h-8 rounded-full bg-[#1877f2] text-white flex items-center justify-center disabled:opacity-50 cursor-pointer"
+                  title="Gửi trả lời"
+                >
+                  <Send className="w-4 h-4" />
+                </button>
+              )}
+            </form>
+          </div>
+        )}
+
         {/* Viewers Trigger Button (For story owner) */}
         {isOwner && (
           <button
@@ -539,6 +655,11 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
           >
             <Eye className="h-3.5 w-3.5 text-blue-400" />
             <span>{viewerCount} lượt xem</span>
+            {reactions.length > 0 && (
+              <span className="ml-1 pl-1.5 border-l border-white/20">
+                {Object.entries(reactionTotals).slice(0, 3).map(([emoji]) => emoji).join('')} {reactions.length}
+              </span>
+            )}
           </button>
         )}
 
@@ -575,6 +696,9 @@ export const StoryViewerModal: React.FC<StoryViewerModalProps> = ({
                         {viewer.viewerName || 'Người dùng'}
                       </p>
                     </div>
+                    {reactionByViewer.get(String(viewer.viewerId)) && (
+                      <span className="text-base leading-none shrink-0">{reactionByViewer.get(String(viewer.viewerId))}</span>
+                    )}
                   </div>
                 ))}
               </div>

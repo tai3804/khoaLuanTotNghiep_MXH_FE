@@ -2,6 +2,7 @@ import React from 'react';
 import { Sparkles } from 'lucide-react';
 import { FacebookFriendCard } from './FacebookFriendCard';
 import { useLanguage } from '../../../context/LanguageContext';
+import { composeFullName } from '../../../utils/personName';
 
 interface FriendsSuggestionsTabProps {
   visibleSuggestions: any[];
@@ -47,7 +48,7 @@ export const FriendsSuggestionsTab: React.FC<FriendsSuggestionsTabProps> = ({
   const filteredSuggestions = visibleSuggestions.filter((s) => {
     if (!searchTerm.trim()) return true;
     const term = searchTerm.toLowerCase();
-    const name = (s.name || s.fullName || `${s.lastName || ''} ${s.firstName || ''}`).toLowerCase();
+    const name = (s.name || s.fullName || composeFullName(s)).toLowerCase();
     return name.includes(term);
   });
 

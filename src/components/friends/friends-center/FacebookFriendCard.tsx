@@ -1,6 +1,7 @@
 import React from 'react';
 import { UserPlus, MessageCircle, Check } from 'lucide-react';
 import { useLanguage } from '../../../context/LanguageContext';
+import { composeFullName } from '../../../utils/personName';
 
 export interface FacebookFriendCardProps {
   item: any;
@@ -51,7 +52,7 @@ export const FacebookFriendCard: React.FC<FacebookFriendCardProps> = ({
   const displayName =
     item.name ||
     item.fullName ||
-    (item.lastName || item.firstName ? `${item.lastName || ''} ${item.firstName || ''}`.trim() : 'User');
+    (composeFullName(item) || 'User');
 
   const avatarSrc = getDisplayAvatar(item.avatar || item.avatarUrl);
 

@@ -243,6 +243,7 @@ export const PostCard: React.FC<PostCardProps> = ({
         onSelectReaction={data.handleSelectReaction}
         onSubmitComment={data.submitCommentText}
         onUpdateComment={data.updateComment}
+        onReactComment={data.reactToComment}
         onDeleteComment={data.deleteComment}
         onViewProfile={onViewProfile}
         onShare={handleOpenShareModal}

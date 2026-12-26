@@ -1,4 +1,5 @@
 import React from 'react';
+import { composeFullName } from '../../../utils/personName';
 
 interface ProfileFriendsBoxProps {
   friends: any[];
@@ -44,7 +45,7 @@ export const ProfileFriendsBox: React.FC<ProfileFriendsBoxProps> = ({
                 />
               </div>
               <p className="text-[11px] font-bold text-gray-800 dark:text-[#e4e6eb] truncate group-hover:underline">
-                {friend.name || `${friend.lastName || ''} ${friend.firstName || ''}`.trim() || 'Bạn bè'}
+                {friend.name || composeFullName(friend) || 'Bạn bè'}
               </p>
             </div>
           ))}

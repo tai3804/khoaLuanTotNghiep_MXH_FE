@@ -154,6 +154,18 @@ class LiveWebRtcService {
     return () => this.releaseHostStream(postId, session);
   }
 
+  /** Đổi hình đang phát tới mọi người xem (camera <-> chia sẻ màn hình) mà không dựng lại kết nối. */
+  public async replaceHostVideoTrack(postId: string, track: MediaStreamTrack): Promise<void> {
+    const session = this.hostSessions.get(postId);
+    if (!session) return;
+    await Promise.all(
+      Array.from(session.peers.values()).map(async (peer) => {
+        const sender = peer.getSenders().find((s) => s.track?.kind === 'video');
+        try { await sender?.replaceTrack(track); } catch (err) { console.warn('[LiveWebRtc] replaceTrack failed:', err); }
+      })
+    );
+  }
+
   private releaseHostStream(
     postId: string,
     session: { peers: Map<string, RTCPeerConnection>; refs: number; unsubWs: () => void }

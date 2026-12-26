@@ -26,7 +26,17 @@ export interface Message {
   previewUrl?: string;
   /** Có giá trị khi tin này là tệp đang gửi (xem services/chatUploadStore) */
   uploadId?: string;
+  /** Số lượt thả theo từng emoji */
+  reactions?: Record<string, number>;
+  /** Emoji của chính mình trên tin này (nếu có) */
+  myReaction?: string | null;
 }
+
+/** Lấy cảm xúc từ dữ liệu máy chủ trả về cho một tin nhắn. */
+const reactionFields = (m: any): Pick<Message, 'reactions' | 'myReaction'> => ({
+  reactions: m?.reactionsCount && typeof m.reactionsCount === 'object' ? m.reactionsCount : undefined,
+  myReaction: m?.currentUserReaction || null,
+});
 
 // Messenger-style timestamp: keep a compact clock for the last 24 hours;
 // older messages need their calendar date so a conversation remains clear.
@@ -111,6 +121,8 @@ export const useChatBoxData = ({ friend }: UseChatBoxDataProps) => {
   }, [cacheKey, conversationId, friend.conversationId]);
   const [isWsLive, setIsWsLive] = useState(false);
   const [groupDetail, setGroupDetail] = useState<any>(null);
+  /** Thành viên có thể @ nhắc tên (không gồm chính mình) */
+  const [mentionMembers, setMentionMembers] = useState<{ id: string; name: string; avatar: string }[]>([]);
   const [partnerProfile, setPartnerProfile] = useState<{ userId?: string; name: string; avatar: string } | null>(null);
   const [loadingOlder, setLoadingOlder] = useState(false);
 
@@ -296,6 +308,15 @@ export const useChatBoxData = ({ friend }: UseChatBoxDataProps) => {
     );
   };
 
+  /** Dán ảnh (Ctrl+V) vào ô soạn tin: gửi như khi chọn tệp ảnh. */
+  const handlePasteFiles = (files: File[]) => {
+    if (!files.length || !conversationId || !user?.id) return;
+    files.forEach((file, i) => {
+      const named = file.name && file.name !== 'image.png' ? file : new File([file], `pasted_${Date.now()}_${i}.${(file.type.split('/')[1] || 'png').split('+')[0]}`, { type: file.type });
+      chatUploads.enqueue({ userId: String(user.id), conversationId, file: named, kind: messageTypeForFile(named) });
+    });
+  };
+
   const handleSendVoice = async (audioBlob: Blob) => {
     if (!conversationId || !user?.id) {
       toast.showError('Không tìm thấy cuộc trò chuyện');
@@ -303,6 +324,46 @@ export const useChatBoxData = ({ friend }: UseChatBoxDataProps) => {
     }
     const voiceFile = new File([audioBlob], `voice_${Date.now()}.webm`, { type: audioBlob.type || 'audio/webm' });
     chatUploads.enqueue({ userId: String(user.id), conversationId, file: voiceFile, kind: 'AUDIO' });
+  };
+
+  /** Thay số đếm cảm xúc của một tin bằng danh sách mới từ máy chủ. */
+  const applyReactionList = (messageId: string, list: { userId: string; emoji: string }[]) => {
+    const counts: Record<string, number> = {};
+    let mine: string | null = null;
+    list.forEach((r) => {
+      counts[r.emoji] = (counts[r.emoji] || 0) + 1;
+      if (String(r.userId) === String(user?.id)) mine = r.emoji;
+    });
+    setMessages((prev) => prev.map((m) => (m.id === messageId ? { ...m, reactions: counts, myReaction: mine } : m)));
+  };
+
+  const handleToggleReaction = async (messageId: string, emoji: string) => {
+    if (!conversationId) return;
+    // Cập nhật ngay trên màn hình: cùng emoji = bỏ, emoji khác = đổi
+    setMessages((prev) =>
+      prev.map((m) => {
+        if (m.id !== messageId) return m;
+        const counts = { ...(m.reactions || {}) };
+        const dec = (e?: string | null) => {
+          if (!e) return;
+          counts[e] = (counts[e] || 1) - 1;
+          if (counts[e] <= 0) delete counts[e];
+        };
+        if (m.myReaction === emoji) {
+          dec(emoji);
+          return { ...m, reactions: counts, myReaction: null };
+        }
+        dec(m.myReaction);
+        counts[emoji] = (counts[emoji] || 0) + 1;
+        return { ...m, reactions: counts, myReaction: emoji };
+      })
+    );
+    try {
+      await chatService.toggleMessageReaction(conversationId, messageId, emoji);
+    } catch (err: any) {
+      toast.showError('Không thể thả cảm xúc lúc này.');
+      try { applyReactionList(messageId, await chatService.getMessageReactions(conversationId, messageId)); } catch { /* bỏ qua */ }
+    }
   };
 
   const handleEditMessage = async (messageId: string, newContent: string) => {
@@ -378,6 +439,11 @@ export const useChatBoxData = ({ friend }: UseChatBoxDataProps) => {
           });
 
           memberProfilesRef.current = { ...memberProfilesRef.current, ...profiles };
+          setMentionMembers(
+            detail.members
+              .filter((m: any) => String(m.userId) !== String(user?.id))
+              .map((m: any) => ({ id: String(m.userId), name: profiles[String(m.userId)]?.name || m.nickname || 'Thành viên', avatar: profiles[String(m.userId)]?.avatar || '' }))
+          );
           return profiles;
         }
       }
@@ -499,6 +565,7 @@ export const useChatBoxData = ({ friend }: UseChatBoxDataProps) => {
               mediaUrl: (m.deleted || (m as any).isDeleted) ? null : (m.mediaUrl || null),
               edited: Boolean(m.edited),
               deleted: Boolean(m.deleted || (m as any).isDeleted),
+              ...reactionFields(m),
             };
           });
           setMessages(mapped);
@@ -564,6 +631,7 @@ export const useChatBoxData = ({ friend }: UseChatBoxDataProps) => {
           mediaUrl: m.mediaUrl || null,
           edited: Boolean(m.edited),
           deleted: Boolean(m.deleted),
+          ...reactionFields(m),
         };
       });
       messagePageRef.current = nextPage;
@@ -591,6 +659,7 @@ export const useChatBoxData = ({ friend }: UseChatBoxDataProps) => {
 
     let unsubscribe: (() => void) | null = null;
     let unsubscribeReceipts: (() => void) | null = null;
+    let unsubscribeReactions: (() => void) | null = null;
     let isSubscribed = true;
 
     const setupWebSocket = async () => {
@@ -680,6 +749,15 @@ export const useChatBoxData = ({ friend }: UseChatBoxDataProps) => {
           }
         );
 
+        // Người khác thả/đổi/bỏ cảm xúc: tải lại danh sách của tin đó để số đếm luôn đúng (kể cả khi họ đổi emoji)
+        unsubscribeReactions = await websocketService.subscribeToReactions(conversationId, async (ev) => {
+          if (String(ev.userId) === String(user?.id)) return;
+          try {
+            const list = await chatService.getMessageReactions(conversationId, ev.messageId);
+            if (isSubscribed) applyReactionList(ev.messageId, list);
+          } catch { /* giữ nguyên số đếm hiện tại */ }
+        });
+
         unsubscribeReceipts = await websocketService.subscribeToReceipts(conversationId, (receipt) => {
           if (String(receipt.userId) === String(user?.id)) return;
           setMessages((previous) => previous.map((message) => message.senderId === String(user?.id)
@@ -716,6 +794,7 @@ export const useChatBoxData = ({ friend }: UseChatBoxDataProps) => {
                 mediaUrl: (m.deleted || (m as any).isDeleted) ? null : (m.mediaUrl || null),
                 edited: Boolean(m.edited),
                 deleted: Boolean(m.deleted || (m as any).isDeleted),
+                ...reactionFields(m),
               };
             })
           );
@@ -728,6 +807,7 @@ export const useChatBoxData = ({ friend }: UseChatBoxDataProps) => {
       isSubscribed = false;
       if (unsubscribe) unsubscribe();
       if (unsubscribeReceipts) unsubscribeReceipts();
+      if (unsubscribeReactions) unsubscribeReactions();
       window.removeEventListener('focus', handleFocus);
     };
   }, [conversationId, user?.id]);
@@ -805,6 +885,7 @@ export const useChatBoxData = ({ friend }: UseChatBoxDataProps) => {
     uploading: false,
     conversationId,
     groupDetail,
+    mentionMembers,
     partnerProfile,
     reloadGroupDetail: () => conversationId && loadGroupMembers(conversationId),
     messagesEndRef,
@@ -820,9 +901,11 @@ export const useChatBoxData = ({ friend }: UseChatBoxDataProps) => {
     chatFileInputRef,
     chatDocInputRef,
     handleChatFileSelect,
+    handlePasteFiles,
     handleEditMessage,
     handleRecallMessage,
     handleDeleteForMe,
+    handleToggleReaction,
     handleSend,
     handleSendVoice,
   };

@@ -7,6 +7,7 @@ import { getApiErrorMessage } from '../utils/apiError';
 import { callService } from '../services/callService';
 import { liveStreamWebSocketService } from '../services/liveStreamWebSocket';
 import { liveWebRtcService } from '../services/liveWebRtcService';
+import { openNextCamera } from '../utils/cameraSwitch';
 import { onAppResume } from '../utils/appResume';
 import { registerHostedRoom } from '../services/liveRoomSettings';
 import {
@@ -28,6 +29,8 @@ export interface LiveBroadcastState {
   isCameraOn: boolean;
   isMicOn: boolean;
   viewerCount: number;
+  /** Chủ phòng đang chia sẻ màn hình thay cho camera */
+  isScreenSharing?: boolean;
 }
 
 export interface LiveComment {
@@ -98,6 +101,9 @@ interface LiveStreamContextType {
   stopBroadcast: (postId?: string) => void;
   toggleCamera: () => void;
   toggleMic: () => void;
+  toggleScreenShare: () => Promise<void>;
+  /** Lật sang camera khác (trước/sau) khi đang phát */
+  switchCamera: () => Promise<void>;
   sendLiveComment: (
     postId: string,
     content: string,
@@ -146,6 +152,10 @@ export const LiveStreamProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   });
 
   const streamRef = useRef<MediaStream | null>(null);
+  // Chia sẻ màn hình: giữ track camera để quay lại, track màn hình để dừng
+  const camTrackRef = useRef<MediaStreamTrack | null>(null);
+  const screenTrackRef = useRef<MediaStreamTrack | null>(null);
+  const screenPostIdRef = useRef<string | null>(null);
 
   // Tải lại trang làm mất camera và kết nối nhưng không được làm kết thúc buổi phát: giữ chỗ chờ chủ phòng nối lại
   const [resumableLive, setResumableLive] = useState<HostLiveSession | null>(() => readResumableHostLiveSession());
@@ -618,6 +628,13 @@ export const LiveStreamProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   const stopBroadcast = useCallback((targetPostId?: string) => {
     const pId = targetPostId || activeBroadcast.postId;
 
+    // Đang chia sẻ màn hình: camera đã được tháo khỏi luồng nên phải tắt riêng, nếu không đèn camera vẫn sáng
+    try { camTrackRef.current?.stop(); } catch {}
+    try { screenTrackRef.current?.stop(); } catch {}
+    camTrackRef.current = null;
+    screenTrackRef.current = null;
+    screenPostIdRef.current = null;
+
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
@@ -794,7 +811,80 @@ export const LiveStreamProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     setIsStudioMinimized((prev) => !prev);
   }, []);
 
+  const stopScreenShare = useCallback(async () => {
+    const screen = screenTrackRef.current;
+    const cam = camTrackRef.current;
+    const stream = streamRef.current;
+    const pId = screenPostIdRef.current;
+    if (!screen) return;
+    screenTrackRef.current = null;
+    camTrackRef.current = null;
+    screenPostIdRef.current = null;
+    screen.onended = null;
+    screen.stop();
+    if (stream && cam && cam.readyState === 'live') {
+      stream.removeTrack(screen);
+      stream.addTrack(cam);
+      if (pId) await liveWebRtcService.replaceHostVideoTrack(pId, cam);
+    }
+    setActiveBroadcast((prev) => ({ ...prev, isScreenSharing: false }));
+  }, []);
+
+  const toggleScreenShare = useCallback(async () => {
+    if (screenTrackRef.current) {
+      await stopScreenShare();
+      return;
+    }
+    const stream = streamRef.current;
+    const pId = activeBroadcast.postId;
+    if (!stream || !pId) return;
+    try {
+      const display = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+      const screen = display.getVideoTracks()[0];
+      if (!screen) return;
+      const cam = stream.getVideoTracks()[0] || null;
+      camTrackRef.current = cam;
+      screenTrackRef.current = screen;
+      screenPostIdRef.current = pId;
+      // Người dùng bấm "Dừng chia sẻ" của trình duyệt
+      screen.onended = () => {
+        if (screenTrackRef.current === screen) void stopScreenShare();
+      };
+      if (cam) stream.removeTrack(cam);
+      stream.addTrack(screen);
+      await liveWebRtcService.replaceHostVideoTrack(pId, screen);
+      setActiveBroadcast((prev) => ({ ...prev, isScreenSharing: true }));
+    } catch (err) {
+      // Người dùng đóng hộp chọn màn hình hoặc trình duyệt không cho phép
+      console.warn('[LiveStreamContext] Screen share cancelled or rejected:', err);
+      screenTrackRef.current = null;
+      camTrackRef.current = null;
+      screenPostIdRef.current = null;
+    }
+  }, [activeBroadcast.postId, stopScreenShare]);
+
+  const switchCamera = useCallback(async () => {
+    const stream = streamRef.current;
+    const pId = activeBroadcast.postId;
+    if (!stream || !pId || screenTrackRef.current) return;
+    const old = stream.getVideoTracks()[0];
+    if (!old) return;
+    try {
+      const track = await openNextCamera(old, { width: { ideal: 1280 }, height: { ideal: 720 } });
+      if (!track) return;
+      track.enabled = old.enabled; // giữ trạng thái đang tắt/bật hình
+      stream.removeTrack(old);
+      stream.addTrack(track);
+      await liveWebRtcService.replaceHostVideoTrack(pId, track);
+      setActiveBroadcast((prev) => ({ ...prev })); // để khung xem trước vẽ lại với track mới
+    } catch (err) {
+      console.warn('[LiveStreamContext] Could not switch camera:', err);
+      toast.showError('Không thể đổi camera. Hãy thử lại.');
+    }
+  }, [activeBroadcast.postId, toast]);
+
   const toggleCamera = useCallback(() => {
+    if (screenTrackRef.current) return; // đang chia sẻ màn hình, camera tạm tháo khỏi luồng
     if (!streamRef.current) return;
     const videoTracks = streamRef.current.getVideoTracks();
     if (videoTracks.length > 0) {
@@ -995,6 +1085,8 @@ export const LiveStreamProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         stopBroadcast,
         toggleCamera,
         toggleMic,
+        toggleScreenShare,
+        switchCamera,
         sendLiveComment,
         sendLiveReaction,
         incrementViewerCount,

@@ -2,6 +2,7 @@ import React from 'react';
 import { UserPlus } from 'lucide-react';
 import { FacebookFriendCard } from './FacebookFriendCard';
 import { useLanguage } from '../../../context/LanguageContext';
+import { composeFullName } from '../../../utils/personName';
 
 interface FriendsRequestsTabProps {
   requests: any[];
@@ -47,7 +48,7 @@ export const FriendsRequestsTab: React.FC<FriendsRequestsTabProps> = ({
   const filteredRequests = requests.filter((r) => {
     if (!searchTerm.trim()) return true;
     const term = searchTerm.toLowerCase();
-    const name = (r.name || r.fullName || r.senderName || `${r.lastName || ''} ${r.firstName || ''}`).toLowerCase();
+    const name = (r.name || r.fullName || r.senderName || composeFullName(r)).toLowerCase();
     return name.includes(term);
   });
 

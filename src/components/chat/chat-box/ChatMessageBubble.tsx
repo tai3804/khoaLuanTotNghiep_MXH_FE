@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { MoreHorizontal, Undo2, Edit2, Trash2, Check, CheckCheck, Forward } from 'lucide-react';
+import { MoreHorizontal, Undo2, Edit2, Trash2, Check, CheckCheck, Forward, SmilePlus } from 'lucide-react';
 import { UserAvatar } from '../../common/UserAvatar';
 import { Message } from './useChatBoxData';
 import { ChatFileAttachment } from './ChatFileAttachment';
@@ -22,12 +22,32 @@ interface ChatMessageBubbleProps {
   onRecall: (messageId: string) => Promise<void>;
   onDeleteForMe: (messageId: string) => Promise<void>;
   onForward?: (msg: Message) => void;
+  onToggleReaction?: (messageId: string, emoji: string) => void;
+  mentionNames?: string[];
   onMediaLoad?: () => void;
 }
 
+const REACTION_EMOJIS = ['👍', '❤️', '😆', '😮', '😢', '😡'];
+
 const POST_URL_REGEX = /(?:https?:\/\/[^\s/]+)?\/posts?\/([a-zA-Z0-9_-]+)/;
 
-const renderOnlyText = (text: string, isMe: boolean) => {
+const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** Tách một đoạn chữ thường thành các phần, tô đậm "@Tên" khớp với tên thành viên nhóm. */
+const renderWithMentions = (text: string, isMe: boolean, mentionNames?: string[]): React.ReactNode => {
+  const names = (mentionNames || []).filter(Boolean).sort((a, b) => b.length - a.length);
+  if (!text || names.length === 0) return text;
+  const re = new RegExp(`(@(?:${names.map(escapeRegExp).join('|')}))`, 'g');
+  return text.split(re).map((part, i) =>
+    i % 2 === 1 ? (
+      <span key={i} className={`font-bold ${isMe ? 'text-white underline decoration-white/60' : 'text-[#1877f2] dark:text-[#4599ff]'}`}>{part}</span>
+    ) : (
+      <span key={i}>{part}</span>
+    )
+  );
+};
+
+const renderOnlyText = (text: string, isMe: boolean, mentionNames?: string[]) => {
   const urlRegex = /(https?:\/\/[^\s]+)/g;
   const parts = text ? text.split(urlRegex) : [];
 
@@ -50,7 +70,7 @@ const renderOnlyText = (text: string, isMe: boolean) => {
             </a>
           );
         }
-        return <span key={i}>{part}</span>;
+        return <span key={i}>{renderWithMentions(part, isMe, mentionNames)}</span>;
       })}
     </div>
   );
@@ -65,6 +85,8 @@ export const ChatMessageBubble: React.FC<ChatMessageBubbleProps> = ({
   onRecall,
   onDeleteForMe,
   onForward,
+  onToggleReaction,
+  mentionNames,
   onMediaLoad,
 }) => {
   const { t, language } = useLanguage();
@@ -75,6 +97,8 @@ export const ChatMessageBubble: React.FC<ChatMessageBubbleProps> = ({
   const [menuPos, setMenuPos] = useState<{ top?: number; bottom?: number; left: number }>({ left: 8 });
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [imageError, setImageError] = useState(false);
+  const [showReactPicker, setShowReactPicker] = useState(false);
+  const reactionEntries = Object.entries(msg.reactions || {}).filter(([, n]) => n > 0);
 
   const isRecalled = Boolean(msg.deleted || (msg as any).isDeleted || (msg as any).type === 'MESSAGE_RECALLED');
   const rawText = msg.text || '';
@@ -244,7 +268,7 @@ export const ChatMessageBubble: React.FC<ChatMessageBubbleProps> = ({
                   : 'bg-white dark:bg-[#3a3b3c] text-gray-900 dark:text-[#e4e6eb] border border-gray-200 dark:border-[#4e4f50] rounded-bl-none'
               }`}
             >
-              {renderOnlyText(textWithoutPostUrl, isMe)}
+              {renderOnlyText(textWithoutPostUrl, isMe, mentionNames)}
             </div>
             <ChatSharedPostCard postId={sharedPostId} isMe={isMe} />
           </div>
@@ -257,7 +281,41 @@ export const ChatMessageBubble: React.FC<ChatMessageBubbleProps> = ({
                 : 'bg-white dark:bg-[#3a3b3c] text-gray-900 dark:text-[#e4e6eb] border border-gray-200 dark:border-[#4e4f50] rounded-bl-none'
             }`}
           >
-            {renderOnlyText(msg.text, isMe)}
+            {renderOnlyText(msg.text, isMe, mentionNames)}
+          </div>
+        )}
+
+        {/* Thả cảm xúc */}
+        {onToggleReaction && !isEditing && !isRecalled && !msg.id.startsWith('msg-') && (
+          <div className={`relative self-center transition-opacity ${showReactPicker ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'}`}>
+            <button
+              type="button"
+              onClick={() => setShowReactPicker((v) => !v)}
+              className="p-1 rounded-full text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-[#3a3b3c] transition cursor-pointer"
+              title={isEn ? 'React' : 'Thả cảm xúc'}
+            >
+              <SmilePlus className="w-3.5 h-3.5" />
+            </button>
+            {showReactPicker && (
+              <>
+                <div className="fixed inset-0 z-[40]" onClick={() => setShowReactPicker(false)} />
+                <div className={`absolute bottom-full mb-1 z-[41] flex gap-0.5 bg-white dark:bg-[#242526] rounded-full shadow-lg border border-gray-100 dark:border-[#3e4042] px-1.5 py-1 ${isMe ? 'right-0' : 'left-0'}`}>
+                  {REACTION_EMOJIS.map((emoji) => (
+                    <button
+                      key={emoji}
+                      type="button"
+                      onClick={() => {
+                        setShowReactPicker(false);
+                        onToggleReaction(msg.id, emoji);
+                      }}
+                      className={`text-base leading-none px-1 py-0.5 rounded-full hover:scale-125 transition cursor-pointer ${msg.myReaction === emoji ? 'bg-blue-100 dark:bg-blue-500/20' : ''}`}
+                    >
+                      {emoji}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
           </div>
         )}
 
@@ -347,6 +405,27 @@ export const ChatMessageBubble: React.FC<ChatMessageBubbleProps> = ({
           </div>
         )}
       </div>
+
+      {/* Cảm xúc đã thả */}
+      {!isRecalled && reactionEntries.length > 0 && (
+        <div className={`flex flex-wrap gap-1 -mt-1 mb-0.5 px-1 ${isMe ? 'justify-end' : 'justify-start ml-7'}`}>
+          {reactionEntries.map(([emoji, count]) => (
+            <button
+              key={emoji}
+              type="button"
+              onClick={() => onToggleReaction?.(msg.id, emoji)}
+              className={`flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] border shadow-xs cursor-pointer transition ${
+                msg.myReaction === emoji
+                  ? 'bg-blue-50 dark:bg-blue-500/20 border-blue-300 dark:border-blue-500/50 text-blue-700 dark:text-blue-300'
+                  : 'bg-white dark:bg-[#3a3b3c] border-gray-200 dark:border-[#4e4f50] text-gray-600 dark:text-[#e4e6eb]'
+              }`}
+            >
+              <span className="text-xs leading-none">{emoji}</span>
+              <span className="font-semibold">{count}</span>
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* Timestamp, Edited Badge & Delivery Status */}
       <div

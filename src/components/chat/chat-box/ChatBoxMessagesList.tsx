@@ -23,6 +23,9 @@ interface ChatBoxMessagesListProps {
   onRecallMessage: (messageId: string) => Promise<void>;
   onDeleteForMe: (messageId: string) => Promise<void>;
   onForward?: (msg: Message) => void;
+  onToggleReaction?: (messageId: string, emoji: string) => void;
+  /** Tên thành viên nhóm, để tô đậm các @tên trong tin nhắn */
+  mentionNames?: string[];
   scrollToBottom?: (behavior?: 'auto' | 'smooth') => void;
   isPeerTyping?: boolean;
   /** Lớp phủ trên danh sách (vd: khung tìm tin nhắn) */
@@ -46,6 +49,8 @@ export const ChatBoxMessagesList: React.FC<ChatBoxMessagesListProps> = ({
   onRecallMessage,
   onDeleteForMe,
   onForward,
+  onToggleReaction,
+  mentionNames,
   scrollToBottom,
   overlay,
 }) => {
@@ -175,6 +180,8 @@ export const ChatBoxMessagesList: React.FC<ChatBoxMessagesListProps> = ({
                   onRecall={onRecallMessage}
                   onDeleteForMe={onDeleteForMe}
                   onForward={onForward}
+                  onToggleReaction={onToggleReaction}
+                  mentionNames={mentionNames}
                   onMediaLoad={handleMediaLoad}
                 />
               </React.Fragment>

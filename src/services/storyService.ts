@@ -166,6 +166,21 @@ export const storyService = {
     const res = await api.post(`/stories/${storyId}/view`);
     return res.data;
   },
+  /** Thả / đổi / bỏ cảm xúc trên story; trả về emoji hiện tại của mình (null nếu đã bỏ). */
+  reactStory: async (storyId: string, emoji: string): Promise<string | null> => {
+    const res = await api.post(`/stories/${storyId}/reactions`, { emoji });
+    return res.data?.data?.currentUserReaction || null;
+  },
+  /** Chủ story nhận tất cả cảm xúc; người khác chỉ nhận cảm xúc của chính mình. */
+  getReactions: async (storyId: string): Promise<{ userId: string; emoji: string }[]> => {
+    try {
+      const res = await api.get(`/stories/${storyId}/reactions`);
+      const list = res.data?.data;
+      return Array.isArray(list) ? list.map((r: any) => ({ userId: String(r.userId), emoji: String(r.emoji) })) : [];
+    } catch {
+      return [];
+    }
+  },
   getViewers: async (storyId: string, page = 1, size = 50): Promise<StoryViewerItem[]> => {
     try {
       const res = await api.get(`/stories/${storyId}/viewers`, { params: { page, size } });

@@ -1,10 +1,12 @@
 import React, { useRef, useState } from 'react';
+import { useHasMultipleCameras } from '../../utils/cameraSwitch';
 import {
   Mic,
   MicOff,
   Video,
   VideoOff,
   Monitor,
+  SwitchCamera,
   PhoneOff,
   Maximize2,
   Minimize2,
@@ -141,9 +143,12 @@ export const ActiveCallModal: React.FC = () => {
     endCall,
     toggleAudio,
     toggleVideo,
+    switchCamera,
     toggleScreenShare,
     setIsMinimized,
   } = useCall();
+  const hasMultipleCameras = useHasMultipleCameras(localStream);
+  const canSwitchCamera = hasMultipleCameras && !isVideoMuted && !isScreenSharing;
 
   const { user } = useAuth();
   const { language } = useLanguage();
@@ -322,6 +327,17 @@ export const ActiveCallModal: React.FC = () => {
           >
             {isVideoMuted ? <VideoOff className="w-4 h-4" aria-hidden="true" /> : <Video className="w-4 h-4" aria-hidden="true" />}
           </button>
+          {canSwitchCamera && (
+            <button
+              type="button"
+              onClick={switchCamera}
+              className="flex h-11 w-11 md:h-9 md:w-9 items-center justify-center rounded-full bg-gray-700/60 text-white hover:bg-gray-600 transition cursor-pointer"
+              title="Lật camera"
+              aria-label="Lật camera"
+            >
+              <SwitchCamera className="w-4 h-4" aria-hidden="true" />
+            </button>
+          )}
           <button
             type="button"
             onClick={endCall}
@@ -510,6 +526,18 @@ export const ActiveCallModal: React.FC = () => {
           >
             {isVideoMuted ? <VideoOff className="w-6 h-6" aria-hidden="true" /> : <Video className="w-6 h-6" aria-hidden="true" />}
           </button>
+
+          {canSwitchCamera && (
+            <button
+              type="button"
+              onClick={switchCamera}
+              className="p-4 rounded-full transition duration-200 cursor-pointer shadow-lg bg-white/15 text-white hover:bg-white/25 backdrop-blur-md"
+              title="Lật camera"
+              aria-label="Lật camera"
+            >
+              <SwitchCamera className="w-6 h-6" aria-hidden="true" />
+            </button>
+          )}
 
           {/* Screen Sharing Toggle: ẩn trên thiết bị không hỗ trợ (điện thoại) */}
           {canShareScreen && (

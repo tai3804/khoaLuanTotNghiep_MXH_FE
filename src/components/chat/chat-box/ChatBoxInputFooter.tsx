@@ -1,7 +1,8 @@
-import React, { RefObject, useState } from 'react';
+import React, { RefObject, useRef, useState } from 'react';
 import { Image as ImageIcon, Paperclip, Loader2, Smile, Send, Mic, ThumbsUp, Plus, ChevronRight } from 'lucide-react';
 import { useLanguage } from '../../../context/LanguageContext';
 import { ChatVoiceRecorder } from './ChatVoiceRecorder';
+import { UserAvatar } from '../../common/UserAvatar';
 
 interface ChatBoxInputFooterProps {
   inputText: string;
@@ -11,6 +12,10 @@ interface ChatBoxInputFooterProps {
   chatDocInputRef?: RefObject<HTMLInputElement | null>;
   onChatFileSelect: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onChatDocSelect?: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  /** Dán ảnh từ clipboard (Ctrl+V) vào ô soạn tin. */
+  onPasteFiles?: (files: File[]) => void;
+  /** Chat nhóm: danh sách thành viên để gõ @ nhắc tên */
+  mentionCandidates?: { id: string; name: string; avatar: string }[];
   onSend: (e: React.FormEvent) => void;
   onSendVoice?: (audioBlob: Blob) => void;
   onQuickReaction?: () => void;
@@ -25,6 +30,8 @@ export const ChatBoxInputFooter: React.FC<ChatBoxInputFooterProps> = ({
   chatDocInputRef,
   onChatFileSelect,
   onChatDocSelect,
+  onPasteFiles,
+  mentionCandidates,
   onSend,
   onSendVoice,
   onQuickReaction,
@@ -36,6 +43,29 @@ export const ChatBoxInputFooter: React.FC<ChatBoxInputFooterProps> = ({
   const [showMoreTools, setShowMoreTools] = useState(false);
 
   const hasText = inputText.trim().length > 0;
+
+  // Gõ "@" (đầu câu hoặc sau khoảng trắng) rồi chữ cái: gợi ý thành viên nhóm
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [caret, setCaret] = useState(0);
+  const mentionMatch = mentionCandidates?.length ? /(^|\s)@([^\s@]*)$/.exec(inputText.slice(0, caret)) : null;
+  const mentionQuery = mentionMatch ? mentionMatch[2].toLowerCase() : null;
+  const mentionOptions =
+    mentionQuery === null
+      ? []
+      : (mentionCandidates || []).filter((m) => m.name.toLowerCase().includes(mentionQuery)).slice(0, 5);
+
+  const pickMention = (name: string) => {
+    if (!mentionMatch) return;
+    const start = caret - mentionMatch[2].length - 1; // vị trí dấu @
+    const next = `${inputText.slice(0, start)}@${name} ${inputText.slice(caret)}`;
+    const pos = start + name.length + 2;
+    setInputText(next);
+    setCaret(pos);
+    requestAnimationFrame(() => {
+      inputRef.current?.focus();
+      inputRef.current?.setSelectionRange(pos, pos);
+    });
+  };
 
   if (isRecording && onSendVoice) {
     return (
@@ -137,10 +167,41 @@ export const ChatBoxInputFooter: React.FC<ChatBoxInputFooterProps> = ({
 
       {/* Main text input field - with min-w-0 to prevent flexbox overflow */}
       <div className="relative min-w-0 flex-1 flex items-center">
+        {mentionOptions.length > 0 && (
+          <div className="absolute bottom-full left-0 mb-1 w-56 max-w-full bg-white dark:bg-[#242526] rounded-xl shadow-lg border border-gray-100 dark:border-[#3e4042] py-1 z-30">
+            {mentionOptions.map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                onMouseDown={(e) => {
+                  e.preventDefault(); // giữ con trỏ trong ô nhập
+                  pickMention(m.name);
+                }}
+                className="w-full flex items-center gap-2 px-2.5 py-1.5 hover:bg-gray-100 dark:hover:bg-[#3a3b3c] text-left cursor-pointer"
+              >
+                <UserAvatar src={m.avatar} alt={m.name} size="sm" className="w-6 h-6 rounded-full shrink-0" />
+                <span className="text-xs text-gray-800 dark:text-[#e4e6eb] truncate">{m.name}</span>
+              </button>
+            ))}
+          </div>
+        )}
         <input
+          ref={inputRef}
           type="text"
           value={inputText}
-          onChange={(e) => setInputText(e.target.value)}
+          onChange={(e) => {
+            setInputText(e.target.value);
+            setCaret(e.target.selectionStart ?? e.target.value.length);
+          }}
+          onKeyUp={(e) => setCaret(e.currentTarget.selectionStart ?? 0)}
+          onClick={(e) => setCaret(e.currentTarget.selectionStart ?? 0)}
+          onPaste={(e) => {
+            if (!onPasteFiles) return;
+            const images = Array.from(e.clipboardData?.files || []).filter((f) => f.type.startsWith('image/'));
+            if (images.length === 0) return; // dán chữ thì để trình duyệt xử lý như thường
+            e.preventDefault();
+            onPasteFiles(images);
+          }}
           onKeyDown={(e) => {
             e.stopPropagation();
             e.nativeEvent.stopImmediatePropagation();

@@ -1,4 +1,5 @@
 import { api } from './axiosClient';
+import { getDeviceInfoHeader } from '../utils/deviceInfo';
 import { AUTH_FLOW_TIMEOUT_MS } from '../constants/api';
 import { getDeviceFingerprint, getDeviceName } from '../utils/fingerprint';
 import { refreshAccessToken } from './tokenRefresh';
@@ -37,6 +38,7 @@ export const authService = {
       headers: {
         'X-Client-Type': getClientType(),
         'X-Device-Fingerprint': deviceFingerprint,
+        'X-Device-Info': await getDeviceInfoHeader(),
       },
     });
     await persistNativeRefreshToken(res.data);
@@ -160,6 +162,7 @@ export const authService = {
         headers: {
           'X-Client-Type': getClientType(),
           'X-Device-Fingerprint': deviceFingerprint,
+          'X-Device-Info': await getDeviceInfoHeader(),
         },
       }
     );

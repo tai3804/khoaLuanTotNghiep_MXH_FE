@@ -73,6 +73,12 @@ export interface Comment {
   authorName: string;
   authorAvatar?: string;
   content: string;
+  /** Ảnh đính kèm của bình luận (nếu có) */
+  mediaUrl?: string;
+  /** Số lượt thả theo từng emoji */
+  reactions?: Record<string, number>;
+  /** Emoji của chính mình trên bình luận này */
+  myReaction?: string | null;
   createdAt: string;
   /** Thời điểm bình luận gốc (ISO) để hiển thị "5 phút trước" */
   createdAtRaw?: string;

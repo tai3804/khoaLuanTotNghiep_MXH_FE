@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, Users, UserPlus, LogOut, Edit2, Check, Shield, Loader2, Trash2 } from 'lucide-react';
+import { X, Users, UserPlus, LogOut, Edit2, Check, Shield, Loader2, Trash2, Search } from 'lucide-react';
 import { chatService } from '../../services/chatService';
 import { userService, fetchAuthorProfile, authorProfileCache } from '../../services/userService';
 import { useAuth } from '../../context/AuthContext';
@@ -33,6 +33,7 @@ export const GroupInfoModal: React.FC<GroupInfoModalProps> = ({
   const isEn = language === 'en';
 
   const [loading, setLoading] = useState(true);
+  const [memberQuery, setMemberQuery] = useState('');
   const [groupDetail, setGroupDetail] = useState<any>(null);
   const [isEditingName, setIsEditingName] = useState(false);
   const [editName, setEditName] = useState(initialName || '');
@@ -194,6 +195,12 @@ export const GroupInfoModal: React.FC<GroupInfoModalProps> = ({
   };
 
   if (!isOpen) return null;
+
+  const normalize = (v: string) => v.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').toLowerCase();
+  const memberNeedle = normalize(memberQuery.trim());
+  const filteredMembers = (groupDetail?.members || []).filter((m: any) =>
+    !memberNeedle || normalize(memberProfiles[String(m.userId)]?.name || m.nickname || '').includes(memberNeedle)
+  );
 
   const currentMember = (groupDetail?.members || []).find(
     (m: any) => String(m.userId) === String(user?.id)
@@ -404,8 +411,23 @@ export const GroupInfoModal: React.FC<GroupInfoModalProps> = ({
                   {isEn ? `Members List (${groupDetail?.members?.length || 0})` : `Danh sách thành viên (${groupDetail?.members?.length || 0})`}
                 </h5>
 
+                {/* Tìm thành viên theo tên (không phân biệt hoa thường và dấu) */}
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-gray-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={memberQuery}
+                    onChange={(e) => setMemberQuery(e.target.value)}
+                    placeholder={isEn ? 'Search members...' : 'Tìm thành viên...'}
+                    className="w-full text-xs bg-gray-100 dark:bg-[#3a3b3c] text-gray-900 dark:text-[#e4e6eb] rounded-full pl-8 pr-3 py-1.5 border border-transparent focus:outline-none focus:border-[#1877f2] placeholder-gray-400"
+                  />
+                </div>
+
                 <div className="space-y-1.5 divide-y divide-gray-100 dark:divide-[#393a3b]/40">
-                  {(groupDetail?.members || []).map((m: any) => {
+                  {filteredMembers.length === 0 && (
+                    <p className="py-3 text-center text-xs text-gray-400">{isEn ? 'No members found' : 'Không tìm thấy thành viên'}</p>
+                  )}
+                  {filteredMembers.map((m: any) => {
                     const uid = String(m.userId);
                     const prof = memberProfiles[uid];
                     const isCurrentUser = uid === String(user?.id);

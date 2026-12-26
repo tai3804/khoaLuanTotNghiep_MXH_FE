@@ -163,7 +163,11 @@ export const ActiveDevicesSection: React.FC<ActiveDevicesSectionProps> = ({
                     </div>
 
                     <p className="text-[11px] text-gray-400 dark:text-[#8a8d91] mt-0.5 truncate">
-                      IP: {device.ipAddress || '127.0.0.1'} • Vị trí: {device.location || 'Việt Nam'} • HĐ:{' '}
+                      {[device.deviceModel, [device.osName, device.osVersion].filter(Boolean).join(' '), device.screenResolution]
+                        .filter(Boolean)
+                        .join(' • ')}
+                      {(device.deviceModel || device.osName || device.screenResolution) && <br />}
+                      IP: {device.ipAddress || '—'} • Quốc gia: {device.country || device.location || '—'} • HĐ:{' '}
                       {device.lastActiveAt
                         ? new Date(device.lastActiveAt).toLocaleString('vi-VN')
                         : 'Vừa xong'}

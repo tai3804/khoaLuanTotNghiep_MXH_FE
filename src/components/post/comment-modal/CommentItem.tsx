@@ -8,6 +8,7 @@ import { TimeAgo } from '../../common/TimeAgo';
 import { useConfirm } from '../../../context/ConfirmContext';
 import { useToast } from '../../../context/ToastContext';
 import { getApiErrorMessage } from '../../../utils/apiError';
+import { CommentReactionButton, CommentReactionSummary } from './CommentReactionControl';
 
 interface CommentItemProps {
   comment: Comment;
@@ -20,6 +21,7 @@ interface CommentItemProps {
   onClose: () => void;
   handleStartReply: (commentId: string, author: string) => void;
   onUpdate: (commentId: string, content: string) => Promise<void>;
+  onReact?: (commentId: string, emoji: string) => void;
   onDelete: (commentId: string) => Promise<void>;
 }
 
@@ -34,6 +36,7 @@ export const CommentItem: React.FC<CommentItemProps> = ({
   onClose,
   handleStartReply,
   onUpdate,
+  onReact,
   onDelete,
 }) => {
   const { confirm } = useConfirm();
@@ -161,11 +164,12 @@ export const CommentItem: React.FC<CommentItemProps> = ({
                 <RichContentRenderer content={c.content} />
               </p>
             )}
+            {c.mediaUrl && !editing && (
+              <img src={c.mediaUrl} alt="" loading="lazy" className="mt-1.5 max-h-60 max-w-full rounded-xl object-contain" />
+            )}
           </div>
           <div className="flex items-center space-x-3 text-[11px] text-gray-500 dark:text-[#b0b3b8] mt-1 ml-2 font-semibold">
-            <button className="hover:underline hover:text-[#2d88ff] cursor-pointer">
-              {t('like') || 'Thích'}
-            </button>
+            <CommentReactionButton comment={c} onReact={onReact} likeLabel={t('like') || 'Thích'} />
             <span>•</span>
             <button
               onClick={() => handleStartReply(c.id, displayName)}
@@ -176,6 +180,7 @@ export const CommentItem: React.FC<CommentItemProps> = ({
             </button>
             <span>•</span>
             <TimeAgo iso={c.createdAtRaw} fallback={c.createdAt} />
+            <CommentReactionSummary comment={c} />
             {canEdit && (
               <>
                 <span>•</span>
@@ -242,11 +247,12 @@ export const CommentItem: React.FC<CommentItemProps> = ({
                     <p className="text-xs text-gray-800 dark:text-[#e4e6eb] mt-0.5 leading-relaxed break-words whitespace-pre-wrap">
                       <RichContentRenderer content={reply.content} />
                     </p>
+                    {reply.mediaUrl && (
+                      <img src={reply.mediaUrl} alt="" loading="lazy" className="mt-1.5 max-h-52 max-w-full rounded-xl object-contain" />
+                    )}
                   </div>
                   <div className="flex items-center space-x-3 text-[10px] text-gray-500 dark:text-[#b0b3b8] mt-0.5 ml-2 font-semibold">
-                    <button className="hover:underline hover:text-[#2d88ff] cursor-pointer">
-                      {t('like') || 'Thích'}
-                    </button>
+                    <CommentReactionButton comment={reply} onReact={onReact} likeLabel={t('like') || 'Thích'} />
                     <span>•</span>
                     <button
                       onClick={() => handleStartReply(c.id, rName)}
@@ -256,6 +262,7 @@ export const CommentItem: React.FC<CommentItemProps> = ({
                     </button>
                     <span>•</span>
                     <TimeAgo iso={reply.createdAtRaw} fallback={reply.createdAt} />
+                    <CommentReactionSummary comment={reply} />
                     {canDeleteReply && (
                       <>
                         <span>•</span>

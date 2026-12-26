@@ -31,6 +31,8 @@ export const HostLiveStudioModal: React.FC = () => {
     chatBottomRef,
     toggleCamera,
     toggleMic,
+    toggleScreenShare,
+    switchCamera,
     handleStartReply,
     handleCancelReply,
     handleSendComment,
@@ -137,6 +139,9 @@ export const HostLiveStudioModal: React.FC = () => {
         showEndConfirm={showEndConfirm}
         onToggleMic={toggleMic}
         onToggleCamera={toggleCamera}
+        isScreenSharing={!!activeBroadcast.isScreenSharing}
+        onToggleScreenShare={toggleScreenShare}
+        onSwitchCamera={switchCamera}
         onShowEndConfirm={setShowEndConfirm}
         onEndBroadcast={handleEndBroadcast}
       />

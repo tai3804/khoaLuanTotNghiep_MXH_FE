@@ -35,6 +35,8 @@ export const LiveStreamPage: React.FC = () => {
     stopBroadcast,
     toggleCamera,
     toggleMic,
+    toggleScreenShare,
+    switchCamera,
     sendLiveComment,
     sendLiveReaction,
     loadPostComments,
@@ -302,6 +304,9 @@ export const LiveStreamPage: React.FC = () => {
           showEndConfirm={showEndConfirm}
           onToggleMic={toggleMic}
           onToggleCamera={toggleCamera}
+          isScreenSharing={!!activeBroadcast.isScreenSharing}
+          onToggleScreenShare={toggleScreenShare}
+          onSwitchCamera={switchCamera}
           onShowEndConfirm={setShowEndConfirm}
           onEndBroadcast={handleEndBroadcast}
         />

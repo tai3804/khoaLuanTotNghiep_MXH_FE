@@ -981,6 +981,9 @@ export const postService = {
               authorName: authorName || 'Thành viên KLTN',
               authorAvatar: authorAvatar || cached?.avatar || '',
               content: c.content || '',
+              mediaUrl: c.mediaUrl || undefined,
+              reactions: c.reactionsCount && typeof c.reactionsCount === 'object' ? c.reactionsCount : undefined,
+              myReaction: c.currentUserReaction || null,
               createdAt: c.createdAt ? new Date(c.createdAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : 'Vừa xong',
               createdAtRaw: c.createdAt ? String(c.createdAt) : undefined,
               likesCount: Number(c.likeCount || 0),
@@ -1027,6 +1030,9 @@ export const postService = {
                     authorName: rName || 'Thành viên KLTN',
                     authorAvatar: rAvatar || rCached?.avatar || '',
                     content: rc.content || '',
+                    mediaUrl: rc.mediaUrl || undefined,
+                    reactions: rc.reactionsCount && typeof rc.reactionsCount === 'object' ? rc.reactionsCount : undefined,
+                    myReaction: rc.currentUserReaction || null,
                     createdAt: rc.createdAt ? new Date(rc.createdAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : 'Vừa xong',
                     createdAtRaw: rc.createdAt ? String(rc.createdAt) : undefined,
                     likesCount: Number(rc.likeCount || 0),
@@ -1075,7 +1081,8 @@ export const postService = {
     } catch {}
 
     const formData = new FormData();
-    formData.append('content', content);
+    // Bình luận chỉ có ảnh thì không gửi trường content
+    if (content.trim()) formData.append('content', content);
     if (parentCommentId) {
       formData.append('parentCommentId', parentCommentId);
     }
@@ -1104,6 +1111,7 @@ export const postService = {
       authorName: currentUser?.fullName || cached?.name || c.authorName || 'Bạn',
       authorAvatar: currentUser?.avatar || cached?.avatar || c.authorAvatar || '',
       content: c.content || content,
+      mediaUrl: c.mediaUrl || undefined,
       createdAt: 'Vừa xong',
       createdAtRaw: c.createdAt ? String(c.createdAt) : new Date().toISOString(),
       likesCount: 0,
@@ -1116,6 +1124,13 @@ export const postService = {
     const res = await api.delete(`/posts/${postId}/comments/${commentId}`);
     commentsCache.delete(postId);
     return res.data;
+  },
+
+  /** Thả / đổi / bỏ cảm xúc trên bình luận; trả về số đếm mới và cảm xúc hiện tại của mình. */
+  reactComment: async (postId: string, commentId: string, emoji: string): Promise<{ reactions: Record<string, number>; myReaction: string | null }> => {
+    const res = await api.post(`/posts/${postId}/comments/${commentId}/reactions`, { emoji });
+    const d = res.data?.data || {};
+    return { reactions: d.reactionsCount || {}, myReaction: d.currentUserReaction || null };
   },
 
   updateComment: async (postId: string, commentId: string, content: string): Promise<Comment> => {

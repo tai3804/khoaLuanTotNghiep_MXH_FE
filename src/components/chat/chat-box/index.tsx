@@ -77,9 +77,12 @@ export const ChatBox: React.FC<ChatBoxProps> = ({ friend, onClose, onNavigatePro
     chatFileInputRef,
     chatDocInputRef,
     handleChatFileSelect,
+    handlePasteFiles,
     handleEditMessage,
     handleRecallMessage,
     handleDeleteForMe,
+    handleToggleReaction,
+    mentionMembers,
     handleSend,
     handleSendVoice,
   } = useChatBoxData({ friend: currentFriend });
@@ -307,6 +310,8 @@ export const ChatBox: React.FC<ChatBoxProps> = ({ friend, onClose, onNavigatePro
           onRecallMessage={handleRecallMessage}
           onDeleteForMe={handleDeleteForMe}
           onForward={setForwardMsg}
+          onToggleReaction={handleToggleReaction}
+          mentionNames={currentFriend.isGroup ? mentionMembers.map((m) => m.name) : undefined}
           scrollToBottom={scrollToBottom}
           isPeerTyping={peerTyping}
           overlay={
@@ -330,6 +335,8 @@ export const ChatBox: React.FC<ChatBoxProps> = ({ friend, onClose, onNavigatePro
           chatDocInputRef={chatDocInputRef}
           onChatFileSelect={handleChatFileSelect}
           onChatDocSelect={handleChatFileSelect}
+          onPasteFiles={handlePasteFiles}
+          mentionCandidates={currentFriend.isGroup ? mentionMembers : undefined}
           onSend={handleSend}
           onSendVoice={handleSendVoice}
           onQuickReaction={handleQuickReaction}

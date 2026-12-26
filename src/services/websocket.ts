@@ -29,6 +29,8 @@ export interface ChatTypingPayload {
   typing: boolean;
 }
 
+export interface ChatReactionPayload { messageId: string; userId: string; emoji: string; action: 'TOGGLED' | 'REMOVED'; }
+
 export interface ChatReceiptPayload { type: 'DELIVERED' | 'SEEN'; userId: string; messageId: string; }
 
 class WebSocketService {
@@ -38,6 +40,7 @@ class WebSocketService {
   private messageCallbacks: Map<string, Set<(msg: ChatMessagePayload) => void>> = new Map();
   private receiptCallbacks: Map<string, Set<(receipt: ChatReceiptPayload) => void>> = new Map();
   private typingCallbacks: Map<string, Set<(typing: ChatTypingPayload) => void>> = new Map();
+  private reactionCallbacks: Map<string, Set<(reaction: ChatReactionPayload) => void>> = new Map();
   private presenceCallbacks: Set<(presence: UserPresencePayload) => void> = new Set();
   private connectionPromise: Promise<boolean> | null = null;
 
@@ -193,6 +196,28 @@ class WebSocketService {
     };
   }
 
+  private subscribeReactionTopic(conversationId: string) {
+    if (!this.client) return;
+    const key = `reaction:${conversationId}`;
+    this.subscriptions.set(key, this.client.subscribe(`/topic/conversations/${conversationId}/reactions`, (frame: IMessage) => {
+      try { this.reactionCallbacks.get(conversationId)?.forEach((cb) => cb(JSON.parse(frame.body))); } catch {}
+    }));
+  }
+
+  /** Nhận cảm xúc người khác thả lên tin nhắn trong cuộc trò chuyện. */
+  public async subscribeToReactions(conversationId: string, callback: (reaction: ChatReactionPayload) => void): Promise<() => void> {
+    if (!this.reactionCallbacks.has(conversationId)) this.reactionCallbacks.set(conversationId, new Set());
+    this.reactionCallbacks.get(conversationId)!.add(callback);
+    await this.connect();
+    const key = `reaction:${conversationId}`;
+    if (!this.subscriptions.has(key) && this.client?.connected) this.subscribeReactionTopic(conversationId);
+    return () => {
+      const callbacks = this.reactionCallbacks.get(conversationId);
+      callbacks?.delete(callback);
+      if (callbacks?.size === 0) { this.reactionCallbacks.delete(conversationId); this.subscriptions.get(key)?.unsubscribe(); this.subscriptions.delete(key); }
+    };
+  }
+
   private subscribeTypingTopic(conversationId: string) {
     if (!this.client) return;
     const key = `typing:${conversationId}`;
@@ -258,6 +283,9 @@ class WebSocketService {
     }
     for (const [conversationId] of this.typingCallbacks.entries()) {
       this.subscribeTypingTopic(conversationId);
+    }
+    for (const [conversationId] of this.reactionCallbacks.entries()) {
+      this.subscribeReactionTopic(conversationId);
     }
     for (const [conversationId] of this.receiptCallbacks.entries()) {
       const key = `receipt:${conversationId}`;
@@ -326,6 +354,7 @@ class WebSocketService {
       this.messageCallbacks.clear();
       this.receiptCallbacks.clear();
       this.typingCallbacks.clear();
+      this.reactionCallbacks.clear();
       this.client.deactivate();
       this.client = null;
       this.connected = false;

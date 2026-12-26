@@ -537,19 +537,19 @@ export const usePostCardData = ({ post, onDeletePost }: UsePostCardDataProps) =>
   };
 
   /** Trả về true nếu bình luận đã được gửi đi; false nếu chưa gửi (chưa đăng nhập, bị từ chối...) để nơi gọi giữ lại nội dung người dùng đã gõ. */
-  const submitCommentText = async (text: string, parentCommentId?: string): Promise<boolean> => {
+  const submitCommentText = async (text: string, parentCommentId?: string, file?: File): Promise<boolean> => {
     if (!isAuthenticated) {
       openLoginModal();
       return false;
     }
-    if (!text.trim()) return false;
+    if (!text.trim() && !file) return false;
     if (post.isOptimistic || post.id.startsWith('temp-')) {
       toast.showInfo('Bài viết đang được tải lên, vui lòng chờ trong giây lát...');
       return false;
     }
 
     try {
-      const added = await postService.addComment(post.id, text.trim(), undefined, parentCommentId);
+      const added = await postService.addComment(post.id, text.trim(), file, parentCommentId);
       setComments((prev) => [...prev, added]);
       setCommentsCount((prev) => prev + 1);
       if (!parentCommentId) setOwnRootCommentIds((ids) => [...ids, added.id]);
@@ -557,7 +557,7 @@ export const usePostCardData = ({ post, onDeletePost }: UsePostCardDataProps) =>
     } catch (err) {
       // Bị từ chối (vd chứa từ cấm, điểm uy tín thấp: giãn cách bình luận, hết lượt trong ngày): báo lý do, không hiện bình luận giả
       const status = (err as { response?: { status?: number } })?.response?.status;
-      if (status === 400 || status === 403 || status === 429) {
+      if (status === 400 || status === 403 || status === 429 || file) {
         toast.showError(getApiErrorMessage(err, 'Không thể gửi bình luận lúc này.'));
         return false;
       }
@@ -594,6 +594,19 @@ export const usePostCardData = ({ post, onDeletePost }: UsePostCardDataProps) =>
   const updateComment = async (commentId: string, content: string) => {
     const updated = await postService.updateComment(post.id, commentId, content);
     setComments((prev) => prev.map((comment) => comment.id === commentId ? { ...comment, ...updated, authorName: comment.authorName, authorAvatar: comment.authorAvatar } : comment));
+  };
+
+  const reactToComment = async (commentId: string, emoji: string) => {
+    if (!isAuthenticated) {
+      openLoginModal();
+      return;
+    }
+    try {
+      const { reactions, myReaction } = await postService.reactComment(post.id, commentId, emoji);
+      setComments((prev) => prev.map((c) => (c.id === commentId ? { ...c, reactions, myReaction } : c)));
+    } catch (err) {
+      toast.showError(getApiErrorMessage(err, 'Không thể thả cảm xúc lúc này.'));
+    }
   };
 
   const deleteComment = async (commentId: string) => {
@@ -868,6 +881,7 @@ export const usePostCardData = ({ post, onDeletePost }: UsePostCardDataProps) =>
     handleSelectReaction,
     submitCommentText,
     updateComment,
+    reactToComment,
     deleteComment,
     handleInlineCommentSubmit,
     handleHidePost,

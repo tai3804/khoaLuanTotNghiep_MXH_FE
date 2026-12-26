@@ -4,6 +4,7 @@ import { authService, userService } from '../services/api';
 import { useDispatch, useSelector } from 'react-redux';
 import { RootState, store } from '../store/store';
 import { setAccessToken, clearAuth } from '../store/slices/authSlice';
+import { composeFullName } from '../utils/personName';
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
@@ -70,7 +71,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const profile = await userService.getMyProfile();
       if (profile) {
-        const fullName = `${profile.lastName || ''} ${profile.firstName || ''}`.trim() || profile.fullName;
+        const fullName = composeFullName(profile) || profile.fullName;
         setUser((prev) => {
           const currentToken = store.getState().auth.accessToken || '';
           const currentRoles = (prev?.roles && prev.roles.length > 0)
@@ -328,7 +329,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const tokenPayload = parseTokenPayload(accToken);
         const rawUser = result.user;
         const fullName = rawUser
-          ? `${rawUser.lastName ? rawUser.lastName + ' ' : ''}${rawUser.firstName || ''}`
+          ? composeFullName(rawUser)
           : tokenPayload?.fullName || username || 'Người dùng';
         const userData: User = rawUser
           ? {
@@ -376,7 +377,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const tokenPayload = parseTokenPayload(accToken);
         const rawUser = result.user;
         const fullName = rawUser
-          ? `${rawUser.lastName ? rawUser.lastName + ' ' : ''}${rawUser.firstName || ''}`
+          ? composeFullName(rawUser)
           : tokenPayload?.fullName || 'Người dùng';
         const userData: User = rawUser
           ? {

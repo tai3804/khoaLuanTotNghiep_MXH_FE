@@ -202,6 +202,18 @@ export const chatService = {
     return res.data?.data || res.data;
   },
 
+  /** Thả / đổi / bỏ cảm xúc trên một tin nhắn (cùng emoji bấm lần nữa là bỏ). */
+  toggleMessageReaction: async (conversationId: string, messageId: string, emoji: string) => {
+    await api.post(`/chat/conversations/${conversationId}/messages/${messageId}/reactions`, { emoji });
+  },
+
+  /** Danh sách cảm xúc hiện có của một tin nhắn: [{ userId, emoji }]. */
+  getMessageReactions: async (conversationId: string, messageId: string): Promise<{ userId: string; emoji: string }[]> => {
+    const res = await api.get(`/chat/conversations/${conversationId}/messages/${messageId}/reactions`);
+    const list = res.data?.data;
+    return Array.isArray(list) ? list.map((r: any) => ({ userId: String(r.userId), emoji: String(r.emoji) })) : [];
+  },
+
   /**
    * Gửi tập tin đính kèm (Send File / Image / Video / Document)
    */

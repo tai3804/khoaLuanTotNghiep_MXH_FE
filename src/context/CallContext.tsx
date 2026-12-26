@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { openNextCamera } from '../utils/cameraSwitch';
 import { useAuth } from './AuthContext';
 import { useToast } from './ToastContext';
 import {
@@ -71,6 +72,8 @@ interface CallContextType {
   endCall: () => Promise<void>;
   toggleAudio: () => void;
   toggleVideo: () => void;
+  /** Lật sang camera khác (trước/sau); không làm gì nếu đang tắt camera hoặc chia sẻ màn hình */
+  switchCamera: () => Promise<void>;
   toggleScreenShare: () => Promise<void>;
   setIsMinimized: (val: boolean) => void;
   setIsCallHistoryOpen: (val: boolean) => void;
@@ -1594,6 +1597,24 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const switchCamera = async () => {
+    if (isVideoMutedRef.current || isScreenSharingRef.current || !camTrackRef.current) return;
+    try {
+      const track = await openNextCamera(camTrackRef.current, CAMERA_CONSTRAINTS);
+      if (!track) return;
+      camTrackRef.current = track;
+      await setOutgoingVideoTrack(track);
+    } catch (error) {
+      console.warn('[CallContext] Could not switch camera:', error);
+      toastRef.current.showError('Không thể đổi camera. Hãy thử lại hoặc tắt rồi bật lại camera.');
+      // Camera cũ đã bị dừng: bật lại camera để không bị đen hình
+      camTrackRef.current = null;
+      isVideoMutedRef.current = true;
+      setIsVideoMuted(true);
+      notifyMedia('TOGGLE_VIDEO', isAudioMutedRef.current, true);
+    }
+  };
+
   const stopScreenShare = async () => {
     const screenTrack = screenTrackRef.current;
     screenTrackRef.current = null;
@@ -1710,6 +1731,7 @@ export const CallProvider: React.FC<{ children: React.ReactNode }> = ({ children
         endCall,
         toggleAudio,
         toggleVideo,
+        switchCamera,
         toggleScreenShare,
         setIsMinimized,
         setIsCallHistoryOpen,

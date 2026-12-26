@@ -27,8 +27,9 @@ interface CommentModalProps {
   loadingComments: boolean;
   onLike: () => void;
   onSelectReaction: (emoji: string) => void;
-  onSubmitComment: (text: string, parentCommentId?: string) => Promise<boolean | void>;
+  onSubmitComment: (text: string, parentCommentId?: string, file?: File) => Promise<boolean | void>;
   onUpdateComment: (commentId: string, content: string) => Promise<void>;
+  onReactComment?: (commentId: string, emoji: string) => void;
   onDeleteComment: (commentId: string) => Promise<void>;
   onViewProfile?: (userId: string) => void;
   onShare?: () => void;
@@ -51,6 +52,7 @@ export const CommentModal: React.FC<CommentModalProps> = ({
   onSelectReaction,
   onSubmitComment,
   onUpdateComment,
+  onReactComment,
   onDeleteComment,
   onViewProfile,
   onShare,
@@ -64,6 +66,8 @@ export const CommentModal: React.FC<CommentModalProps> = ({
     language,
     commentText,
     setCommentText,
+    commentImage,
+    setCommentImage,
     replyingTo,
     setReplyingTo,
     submitting,
@@ -283,6 +287,7 @@ export const CommentModal: React.FC<CommentModalProps> = ({
                   onClose={onClose}
                   handleStartReply={handleStartReply}
                   onUpdate={onUpdateComment}
+                  onReact={onReactComment}
                   onDelete={onDeleteComment}
                 />
               ))
@@ -298,6 +303,8 @@ export const CommentModal: React.FC<CommentModalProps> = ({
           setReplyingTo={setReplyingTo}
           commentText={commentText}
           setCommentText={setCommentText}
+          commentImage={commentImage}
+          setCommentImage={setCommentImage}
           submitting={submitting}
           handleSubmit={handleSubmit}
           inputRef={inputRef}

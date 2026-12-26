@@ -11,6 +11,7 @@ import { RootState } from '../../../store/store';
 import { mediaService, preloadImage } from '../../../services/mediaService';
 import { Post, UserProfile } from '../../../types';
 import { isLivePost } from '../../post/post-card/PostCardContent';
+import { composeFullName } from '../../../utils/personName';
 
 
 export const isImageUrl = (url?: string, mediaType?: string): boolean => {
@@ -88,7 +89,7 @@ export const useProfileViewData = ({ userId }: UseProfileViewDataProps) => {
       (profile.id && String(currentUser.id).toLowerCase() === String(profile.id).toLowerCase()) ||
       (currentUser.email && profile.email && currentUser.email.toLowerCase() === profile.email.toLowerCase()) ||
       (currentUser.fullName && (
-        `${profile.lastName || ''} ${profile.firstName || ''}`.trim().toLowerCase() === currentUser.fullName.trim().toLowerCase() ||
+        composeFullName(profile).toLowerCase() === currentUser.fullName.trim().toLowerCase() ||
         (profile.fullName && profile.fullName.trim().toLowerCase() === currentUser.fullName.trim().toLowerCase())
       ))
     )
@@ -503,7 +504,7 @@ export const useProfileViewData = ({ userId }: UseProfileViewDataProps) => {
 
   const handleUnfriendProfile = async () => {
     const fullNameStr = profile
-      ? `${profile.lastName || ''} ${profile.firstName || ''}`.trim() || profile.fullName || 'người dùng này'
+      ? composeFullName(profile) || profile.fullName || 'người dùng này'
       : 'người dùng này';
     const ok = await confirm({
       title: 'Hủy kết bạn',
@@ -564,7 +565,7 @@ export const useProfileViewData = ({ userId }: UseProfileViewDataProps) => {
   // Với trang người khác, chưa tải xong thì để trống (header hiện khung chờ) thay vì hiện nhầm tên mình.
   const ownFallbackName = isOwnProfile ? currentUser?.fullName || '' : '';
   const fullName = profile
-    ? `${profile.lastName || ''} ${profile.firstName || ''}`.trim() || profile.fullName || ownFallbackName || 'Người dùng'
+    ? composeFullName(profile) || profile.fullName || ownFallbackName || 'Người dùng'
     : ownFallbackName;
 
   // Never use the viewer's avatar as a fallback on somebody else's profile.
