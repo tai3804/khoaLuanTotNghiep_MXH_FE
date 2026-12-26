@@ -8,6 +8,7 @@ import { UploadIndicator } from './UploadIndicator';
 import { ChatInlineEditor } from './ChatInlineEditor';
 import { ChatSharedPostCard } from './ChatSharedPostCard';
 import { VoiceMessagePlayer } from './VoiceMessagePlayer';
+import { MediaLightboxModal } from './chat-details/MediaLightboxModal';
 import { mediaService } from '../../../services/mediaService';
 import { useLanguage } from '../../../context/LanguageContext';
 import { attachmentName, classifyAttachment } from './chatAttachment';
@@ -98,6 +99,7 @@ export const ChatMessageBubble: React.FC<ChatMessageBubbleProps> = ({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const [imageError, setImageError] = useState(false);
   const [showReactPicker, setShowReactPicker] = useState(false);
+  const [showLightbox, setShowLightbox] = useState(false);
   const reactionEntries = Object.entries(msg.reactions || {}).filter(([, n]) => n > 0);
 
   const isRecalled = Boolean(msg.deleted || (msg as any).isDeleted || (msg as any).type === 'MESSAGE_RECALLED');
@@ -231,8 +233,8 @@ export const ChatMessageBubble: React.FC<ChatMessageBubbleProps> = ({
               className={`max-w-full max-h-48 sm:max-h-52 object-contain rounded-2xl block transition ${
                 processing ? 'opacity-70' : 'cursor-pointer hover:opacity-95'
               }`}
-              onClick={() => !processing && window.open(mediaUrl, '_blank')}
-              title={processing ? undefined : isEn ? 'Click to view original image' : 'Bấm để xem ảnh gốc'}
+              onClick={() => !processing && setShowLightbox(true)}
+              title={processing ? undefined : isEn ? 'Click to view image' : 'Bấm để xem ảnh'}
             />
             {processing && <UploadIndicator uploadId={msg.uploadId!} variant="overlay" />}
           </div>
@@ -405,6 +407,16 @@ export const ChatMessageBubble: React.FC<ChatMessageBubbleProps> = ({
           </div>
         )}
       </div>
+
+      {/* Xem ảnh ngay trong trang (cửa sổ phủ), không mở tab mới */}
+      {showLightbox &&
+        createPortal(
+          <MediaLightboxModal
+            media={{ id: msg.id, url: mediaUrl, type: 'IMAGE', time: msg.time, senderName: isMe ? undefined : msg.senderName, fileName }}
+            onClose={() => setShowLightbox(false)}
+          />,
+          document.body
+        )}
 
       {/* Cảm xúc đã thả */}
       {!isRecalled && reactionEntries.length > 0 && (

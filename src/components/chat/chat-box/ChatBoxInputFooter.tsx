@@ -1,5 +1,5 @@
 import React, { RefObject, useRef, useState } from 'react';
-import { Image as ImageIcon, Paperclip, Loader2, Smile, Send, Mic, ThumbsUp, Plus, ChevronRight } from 'lucide-react';
+import { Image as ImageIcon, Paperclip, Loader2, Smile, Send, Mic, ThumbsUp, Plus, ChevronRight, X } from 'lucide-react';
 import { useLanguage } from '../../../context/LanguageContext';
 import { ChatVoiceRecorder } from './ChatVoiceRecorder';
 import { UserAvatar } from '../../common/UserAvatar';
@@ -14,6 +14,9 @@ interface ChatBoxInputFooterProps {
   onChatDocSelect?: (e: React.ChangeEvent<HTMLInputElement>) => void;
   /** Dán ảnh từ clipboard (Ctrl+V) vào ô soạn tin. */
   onPasteFiles?: (files: File[]) => void;
+  /** Ảnh đã dán, đang chờ gửi */
+  pendingImages?: { id: string; previewUrl: string }[];
+  onRemovePendingImage?: (id: string) => void;
   /** Chat nhóm: danh sách thành viên để gõ @ nhắc tên */
   mentionCandidates?: { id: string; name: string; avatar: string }[];
   onSend: (e: React.FormEvent) => void;
@@ -31,6 +34,8 @@ export const ChatBoxInputFooter: React.FC<ChatBoxInputFooterProps> = ({
   onChatFileSelect,
   onChatDocSelect,
   onPasteFiles,
+  pendingImages = [],
+  onRemovePendingImage,
   mentionCandidates,
   onSend,
   onSendVoice,
@@ -43,6 +48,7 @@ export const ChatBoxInputFooter: React.FC<ChatBoxInputFooterProps> = ({
   const [showMoreTools, setShowMoreTools] = useState(false);
 
   const hasText = inputText.trim().length > 0;
+  const canSend = hasText || pendingImages.length > 0;
 
   // Gõ "@" (đầu câu hoặc sau khoảng trắng) rồi chữ cái: gợi ý thành viên nhóm
   const inputRef = useRef<HTMLInputElement>(null);
@@ -78,9 +84,27 @@ export const ChatBoxInputFooter: React.FC<ChatBoxInputFooterProps> = ({
   }
 
   return (
+    <div className="w-full min-w-0 bg-white dark:bg-[#242526] border-t border-gray-200 dark:border-[#393a3b]">
+    {pendingImages.length > 0 && (
+      <div className="flex gap-2 px-2 pt-2 overflow-x-auto">
+        {pendingImages.map((img) => (
+          <div key={img.id} className="relative shrink-0">
+            <img src={img.previewUrl} alt="" className="h-16 w-16 object-cover rounded-lg border border-gray-200 dark:border-[#4e4f50]" />
+            <button
+              type="button"
+              onClick={() => onRemovePendingImage?.(img.id)}
+              className="absolute -top-1.5 -right-1.5 bg-gray-700 text-white rounded-full p-0.5 shadow cursor-pointer"
+              title={isEn ? 'Remove' : 'Bỏ ảnh'}
+            >
+              <X className="w-3 h-3" />
+            </button>
+          </div>
+        ))}
+      </div>
+    )}
     <form
       onSubmit={onSend}
-      className="p-2 bg-white dark:bg-[#242526] border-t border-gray-200 dark:border-[#393a3b] flex items-center space-x-1 w-full min-w-0 box-border overflow-hidden"
+      className="p-2 flex items-center space-x-1 w-full min-w-0 box-border overflow-hidden"
     >
       {/* Hidden input for images & videos */}
       <input
@@ -220,7 +244,7 @@ export const ChatBoxInputFooter: React.FC<ChatBoxInputFooterProps> = ({
       </div>
 
       {/* Send button when text is present, or Quick Reaction (Like 👍) when empty like FB Messenger */}
-      {hasText ? (
+      {canSend ? (
         <button
           type="submit"
           className="shrink-0 w-7 h-7 bg-[var(--chat-accent,#1877f2)] hover:brightness-95 active:brightness-90 text-white rounded-full flex items-center justify-center transition shadow-xs cursor-pointer"
@@ -252,5 +276,6 @@ export const ChatBoxInputFooter: React.FC<ChatBoxInputFooterProps> = ({
         </button>
       )}
     </form>
+    </div>
   );
 };

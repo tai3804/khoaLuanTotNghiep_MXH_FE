@@ -78,6 +78,8 @@ export const ChatBox: React.FC<ChatBoxProps> = ({ friend, onClose, onNavigatePro
     chatDocInputRef,
     handleChatFileSelect,
     handlePasteFiles,
+    pendingImages,
+    removePendingImage,
     handleEditMessage,
     handleRecallMessage,
     handleDeleteForMe,
@@ -336,6 +338,8 @@ export const ChatBox: React.FC<ChatBoxProps> = ({ friend, onClose, onNavigatePro
           onChatFileSelect={handleChatFileSelect}
           onChatDocSelect={handleChatFileSelect}
           onPasteFiles={handlePasteFiles}
+          pendingImages={pendingImages}
+          onRemovePendingImage={removePendingImage}
           mentionCandidates={currentFriend.isGroup ? mentionMembers : undefined}
           onSend={handleSend}
           onSendVoice={handleSendVoice}

@@ -308,14 +308,37 @@ export const useChatBoxData = ({ friend }: UseChatBoxDataProps) => {
     );
   };
 
-  /** Dán ảnh (Ctrl+V) vào ô soạn tin: gửi như khi chọn tệp ảnh. */
+  /** Ảnh dán (Ctrl+V) đang chờ trong ô soạn tin; chỉ gửi đi khi bấm gửi. */
+  const [pendingImages, setPendingImages] = useState<{ id: string; file: File; previewUrl: string }[]>([]);
+
   const handlePasteFiles = (files: File[]) => {
-    if (!files.length || !conversationId || !user?.id) return;
-    files.forEach((file, i) => {
-      const named = file.name && file.name !== 'image.png' ? file : new File([file], `pasted_${Date.now()}_${i}.${(file.type.split('/')[1] || 'png').split('+')[0]}`, { type: file.type });
-      chatUploads.enqueue({ userId: String(user.id), conversationId, file: named, kind: messageTypeForFile(named) });
+    if (!files.length) return;
+    setPendingImages((prev) => [
+      ...prev,
+      ...files.map((file, i) => {
+        const named = file.name && file.name !== 'image.png' ? file : new File([file], `pasted_${Date.now()}_${i}.${(file.type.split('/')[1] || 'png').split('+')[0]}`, { type: file.type });
+        return { id: `${Date.now()}-${i}-${Math.random().toString(36).slice(2, 6)}`, file: named, previewUrl: URL.createObjectURL(named) };
+      }),
+    ]);
+  };
+
+  const removePendingImage = (id: string) => {
+    setPendingImages((prev) => {
+      const target = prev.find((p) => p.id === id);
+      if (target) URL.revokeObjectURL(target.previewUrl);
+      return prev.filter((p) => p.id !== id);
     });
   };
+
+  // Đổi cuộc trò chuyện hoặc đóng khung chat thì bỏ ảnh đang chờ (không gửi nhầm sang cuộc khác)
+  useEffect(() => {
+    return () => {
+      setPendingImages((prev) => {
+        prev.forEach((p) => URL.revokeObjectURL(p.previewUrl));
+        return [];
+      });
+    };
+  }, [conversationId]);
 
   const handleSendVoice = async (audioBlob: Blob) => {
     if (!conversationId || !user?.id) {
@@ -831,7 +854,21 @@ export const useChatBoxData = ({ friend }: UseChatBoxDataProps) => {
   const handleSend = async (e?: React.FormEvent, customText?: string) => {
     if (e) e.preventDefault();
     const rawText = customText !== undefined ? customText : inputText;
-    if (!rawText.trim()) return;
+    const imagesToSend = customText === undefined ? pendingImages : [];
+    if (!rawText.trim() && imagesToSend.length === 0) return;
+
+    // Ảnh đã dán được gửi đi cùng lúc bấm gửi
+    if (imagesToSend.length > 0 && conversationId && user?.id) {
+      imagesToSend.forEach((img) => {
+        chatUploads.enqueue({ userId: String(user.id), conversationId, file: img.file, kind: messageTypeForFile(img.file) });
+        URL.revokeObjectURL(img.previewUrl);
+      });
+      setPendingImages([]);
+    }
+    if (!rawText.trim()) {
+      if (customText === undefined) setInputText('');
+      return;
+    }
 
     const textToSend = rawText.trim();
     if (customText === undefined) {
@@ -902,6 +939,8 @@ export const useChatBoxData = ({ friend }: UseChatBoxDataProps) => {
     chatDocInputRef,
     handleChatFileSelect,
     handlePasteFiles,
+    pendingImages,
+    removePendingImage,
     handleEditMessage,
     handleRecallMessage,
     handleDeleteForMe,
